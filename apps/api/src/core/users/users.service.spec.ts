@@ -3,6 +3,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RequestUser } from '../../common/types/request-user';
 import { UsersService } from './users.service';
 
+// argon2 hashing is slow when the whole suite runs in parallel.
+jest.setTimeout(30_000);
+
 const ME = '00000000-0000-0000-0000-000000000001';
 const OTHER = '00000000-0000-0000-0000-000000000002';
 
