@@ -13,6 +13,9 @@ import { ProductTransferService } from './product-transfer.service';
 import { ProductImagesController } from './product-images.controller';
 import { PriceListsController } from './price-lists.controller';
 import { PriceListsService } from './price-lists.service';
+import { UnitConversionsController } from './unit-conversions.controller';
+import { UnitConversionsService } from './unit-conversions.service';
+import { WarehousesService } from './warehouses.service';
 
 @Module({
   controllers: [
@@ -21,6 +24,7 @@ import { PriceListsService } from './price-lists.service';
     PriceListsController,
     CategoriesController,
     UnitsController,
+    UnitConversionsController,
     WarehousesController,
     StockController,
   ],
@@ -32,7 +36,15 @@ import { PriceListsService } from './price-lists.service';
     ProductHistoryService,
     ProductTransferService,
     PriceListsService,
+    UnitConversionsService,
+    WarehousesService,
   ],
-  exports: [InventoryService, ProductsService, CatalogService],
+  exports: [
+    InventoryService,
+    ProductsService,
+    CatalogService,
+    UnitConversionsService,
+    WarehousesService,
+  ],
 })
 export class InventoryModule {}

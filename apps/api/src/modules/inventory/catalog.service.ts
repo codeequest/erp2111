@@ -8,7 +8,14 @@ import type { CategoryNode, UnitRow } from '@erp/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RequestUser } from '../../common/types/request-user';
 import { audit } from '../../common/audit';
-import { buildCategoryTree, categoryWithDescendants } from './category-tree';
+import { Prisma } from '@prisma/client';
+import { buildCategoryTree, categoryWithDescendants, moveCategoryError } from './category-tree';
+
+const CATEGORY_MOVE_LOCK_KEY = 4_104_002;
+const MOVE_ERRORS = {
+  self: 'A category cannot be its own parent',
+  descendant: 'A category cannot be moved inside one of its own sub-categories',
+} as const;
 import {
   CreateCategoryDto,
   CreateUnitDto,
@@ -67,30 +74,48 @@ export class CatalogService {
     const name = dto.name ?? existing.name;
     const parentId = dto.parentId !== undefined ? dto.parentId : existing.parentId;
 
-    if (parentId !== existing.parentId && parentId !== null) {
+    const moving = parentId !== existing.parentId;
+    if (moving && parentId !== null) {
+      if (parentId === id) throw new BadRequestException(MOVE_ERRORS.self);
       await this.getCategoryOrThrow(parentId, 'Parent category not found');
-      const subtree = await this.categoryAndDescendantIds(id);
-      if (subtree.includes(parentId)) {
-        throw new BadRequestException(
-          'A category cannot be moved inside itself or its sub-categories',
-        );
-      }
     }
-    if (name.toLowerCase() !== existing.name.toLowerCase() || parentId !== existing.parentId) {
+    if (name.toLowerCase() !== existing.name.toLowerCase() || moving) {
       await this.assertSiblingNameFree(name, parentId, id);
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.category.update({
-        where: { id },
-        data: { name, parentId, isActive: dto.isActive ?? existing.isActive },
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        if (moving) {
+          // Two concurrent moves (A under B, B under A) could each pass the check
+          // alone; the lock makes the loop check see the other one's result.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_MOVE_LOCK_KEY}::bigint)`;
+          const rows = await tx.category.findMany({ select: { id: true, parentId: true } });
+          const err = moveCategoryError(rows, id, parentId);
+          if (err) throw new BadRequestException(MOVE_ERRORS[err]);
+        }
+        const updated = await tx.category.update({
+          where: { id },
+          data: { name, parentId, isActive: dto.isActive ?? existing.isActive },
+        });
+        const before = categorySnapshot(existing);
+        const after = categorySnapshot(updated);
+        if (JSON.stringify(before) !== JSON.stringify(after)) {
+          const action = moving
+            ? 'move'
+            : before.isActive !== after.isActive
+              ? after.isActive
+                ? 'activate'
+                : 'deactivate'
+              : 'update';
+          await audit(tx, user, action, 'Category', id, before, after);
+        }
       });
-      const before = categorySnapshot(existing);
-      const after = categorySnapshot(updated);
-      if (JSON.stringify(before) !== JSON.stringify(after)) {
-        await audit(tx, user, 'update', 'Category', id, before, after);
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException('A category with this name already exists here');
       }
-    });
+      throw e;
+    }
     return this.findCategoryNode(id);
   }
 
@@ -164,6 +189,43 @@ export class CatalogService {
       });
     }
     return (await this.listUnits()).find((u) => u.id === id)!;
+  }
+
+  /** Deletes a unit nobody uses (its conversions go with it). */
+  async deleteUnit(id: string, user: RequestUser): Promise<void> {
+    const unit = await this.prisma.unit.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            baseProducts: true,
+            productUnits: true,
+            priceListItems: true,
+            purchaseOrderLines: true,
+            salesOrderLines: true,
+          },
+        },
+      },
+    });
+    if (!unit) throw new NotFoundException('Unit not found');
+    const uses = Object.values(unit._count).reduce((a, b) => a + b, 0);
+    if (uses > 0) {
+      throw new ConflictException(
+        `Unit "${unit.code}" is used by products, price lists or documents and cannot be deleted`,
+      );
+    }
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.unit.delete({ where: { id } });
+        await audit(tx, user, 'delete', 'Unit', id, { code: unit.code, name: unit.name }, null);
+      });
+    } catch (e) {
+      // A product or line started using it in the meantime.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
+        throw new ConflictException(`Unit "${unit.code}" is in use and cannot be deleted`);
+      }
+      throw e;
+    }
   }
 }
 

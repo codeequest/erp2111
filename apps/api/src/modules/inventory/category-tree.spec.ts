@@ -1,4 +1,4 @@
-import { buildCategoryTree, categoryWithDescendants } from './category-tree';
+import { buildCategoryTree, categoryWithDescendants, moveCategoryError } from './category-tree';
 
 const rows = [
   { id: 'oils', name: 'Oils', parentId: 'food', isActive: true },
@@ -48,5 +48,24 @@ describe('categoryWithDescendants', () => {
 
   it('returns only the id for a leaf', () => {
     expect(categoryWithDescendants(rows, 'drinks')).toEqual(['drinks']);
+  });
+});
+
+describe('moveCategoryError (no loops in the tree)', () => {
+  it('refuses to make a category its own parent', () => {
+    expect(moveCategoryError(rows, 'food', 'food')).toBe('self');
+  });
+
+  it('refuses to move a category under a child or a deeper descendant', () => {
+    expect(moveCategoryError(rows, 'food', 'oils')).toBe('descendant');
+    expect(moveCategoryError(rows, 'food', 'olive')).toBe('descendant');
+    expect(moveCategoryError(rows, 'oils', 'olive')).toBe('descendant');
+  });
+
+  it('allows moving to the top level, to a sibling branch or upwards', () => {
+    expect(moveCategoryError(rows, 'oils', null)).toBeNull();
+    expect(moveCategoryError(rows, 'oils', 'drinks')).toBeNull();
+    expect(moveCategoryError(rows, 'olive', 'food')).toBeNull();
+    expect(moveCategoryError(rows, 'drinks', 'olive')).toBeNull();
   });
 });

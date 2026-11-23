@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -34,5 +44,13 @@ export class UnitsController {
     @CurrentUser() user: RequestUser,
   ) {
     return this.catalog.updateUnit(id, dto, user);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @RequirePermissions('inventory.product.write')
+  @ApiOperation({ summary: 'Delete an unused unit (409 when in use)' })
+  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
+    await this.catalog.deleteUnit(id, user);
   }
 }
