@@ -74,7 +74,7 @@ export function ProductPricesCard({ productId, version }: { productId: string; v
                         </span>
                         {l.fixed && (
                           <span
-                            className="ms-1 text-[10px] text-mod-inventory-strong"
+                            className="relative ms-1 text-[10px] text-mod-inventory-strong"
                             title={t('prices.ownPrice')}
                           >
                             ●<span className="sr-only"> {t('prices.ownPrice')}</span>

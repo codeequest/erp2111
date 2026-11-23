@@ -318,7 +318,8 @@ export default function ProductsPage() {
         const low = Number(p.minStock) > 0 && Number(p.stockOnHand) < Number(p.minStock);
         return (
           <span
-            className={low ? 'font-medium text-amber-800' : undefined}
+            // relative: keeps the sr-only text inside the table's scroll box (no page overflow).
+            className={clsx('relative', low && 'font-medium text-amber-800')}
             title={low ? t('list.belowMin', { min: f.qty(p.minStock) }) : undefined}
           >
             {low && <AlertTriangle aria-hidden className="me-1 inline size-3.5 align-[-2px]" />}

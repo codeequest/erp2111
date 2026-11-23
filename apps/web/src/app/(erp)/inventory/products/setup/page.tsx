@@ -371,7 +371,7 @@ function UnitsTab({ canWrite }: { canWrite: boolean }) {
                 {t('setup.usedBy')}
               </th>
               {canWrite && (
-                <th scope="col" className={clsx(th, 'w-24')}>
+                <th scope="col" className={clsx(th, 'relative w-24')}>
                   <span className="sr-only">{tc('labels.actions')}</span>
                 </th>
               )}
@@ -527,7 +527,7 @@ function TaxRatesTab() {
               <th scope="col" className={clsx(th, 'text-start')}>
                 {tc('labels.status')}
               </th>
-              <th scope="col" className={clsx(th, 'w-28')}>
+              <th scope="col" className={clsx(th, 'relative w-28')}>
                 <span className="sr-only">{tc('labels.actions')}</span>
               </th>
             </tr>
