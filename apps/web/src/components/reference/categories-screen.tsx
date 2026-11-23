@@ -522,7 +522,11 @@ function MoveCategoryModal({
         </p>
         <Field
           label={t('categories.moveDialog.newParent')}
-          hint={unchanged ? t('categories.moveDialog.unchanged') : t('categories.moveDialog.excluded')}
+          hint={
+            unchanged
+              ? `${t('categories.moveDialog.unchanged')} ${t('categories.moveDialog.excluded')}`
+              : t('categories.moveDialog.excluded')
+          }
         >
           <Select autoFocus value={parentId} onChange={(e) => setParentId(e.target.value)}>
             <option value="">{t('categories.topLevel')}</option>
