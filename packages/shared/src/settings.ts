@@ -34,7 +34,7 @@
  *
  * Audit log  [admin.audit.read]
  *   GET    audit-logs?page&pageSize&userId&entity&entityId&action&from&to  -> AuditLogPage
- *          page >= 1 (default 1), pageSize 1..100 (default 25), from/to = YYYY-MM-DD (to is inclusive)
+ *          page >= 1 (default 1), pageSize 1..100 (default 25), from/to = YYYY-MM-DD (UTC days, to is inclusive)
  *          or full ISO timestamps. Newest first.
  *   GET    audit-logs/filters               -> AuditLogFilters (values that appear in the log)
  */
