@@ -18,6 +18,7 @@ import {
   PRODUCT_STATUS_FILTERS,
   type ProductSortField,
   type ProductStatusFilter,
+  type ProductExportFormat,
 } from '@erp/shared';
 
 /** Non-negative decimal with up to 4 decimals, sent as a string: "12", "9.99", "0.1250". */
@@ -87,6 +88,21 @@ export class CreateProductDto {
   @IsOptional()
   @Matches(DECIMAL, { message: DECIMAL_MESSAGE })
   minStock?: string;
+
+  @ApiPropertyOptional({
+    example: '9.20',
+    description: 'Reference purchase price (base unit). Requires inventory.cost.view',
+  })
+  @Transform(trim)
+  @IsOptional()
+  @Matches(DECIMAL, { message: DECIMAL_MESSAGE })
+  purchasePrice?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'null removes it' })
+  @Transform(trimToNull)
+  @IsOptional()
+  @IsUUID()
+  preferredSupplierId?: string | null;
 }
 
 export class UpdateProductDto extends PartialType(CreateProductDto) {}
@@ -140,4 +156,11 @@ export class ListProductsQueryDto {
   @Min(1)
   @Max(100)
   pageSize: number = 25;
+}
+
+export class ExportProductsQueryDto extends ListProductsQueryDto {
+  @ApiPropertyOptional({ enum: ['csv', 'xlsx'], default: 'csv' })
+  @IsOptional()
+  @IsIn(['csv', 'xlsx'])
+  format: ProductExportFormat = 'csv';
 }
