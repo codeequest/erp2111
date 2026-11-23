@@ -13,7 +13,7 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 | T1 Utilisateurs et rôles | feature/admin-users-roles | dev-backend + dev-frontend | fondation | fait (fusionné) |
 | T5 Moteur de stock | feature/inventory-stock-engine | dev-backend + dev-frontend | vague 1 | en cours |
 | T6 Fournisseurs et BC | feature/purchasing-orders | dev-backend + dev-frontend | vague 1 | en cours |
-| T8 Clients, devis, commandes | feature/sales-orders | dev-backend + dev-frontend | vague 1 | en cours |
+| T8 Clients, devis, commandes | feature/sales-orders | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
 | T7 Réceptions et factures fournisseurs | feature/purchasing-receipts-bills | dev-backend + dev-frontend | T5, T6 | à faire |
 | T10 Factures clients et avoirs | feature/invoicing-invoices | dev-backend + dev-frontend | T8 | à faire |
 | T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | à faire |
@@ -32,3 +32,4 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 - T4 : écrans fusionnés et vérifiés (fr/ar, 320/360 px). Données d'essai en base : catégories « UI Alpha/Bravo/Charlie 9832 », unité UA241, entrepôt WT206.
 - Serveurs de dev : 3 serveurs de l'agent T4 encore actifs (PID 12948, 12804, 7428), arrêt refusé par la règle d'autorisation : décision laissée au client. Mémoire limitée : un serveur de dev par agent, arrêté par lui.
 - Outillage : navigateur Playwright partagé entre agents (cookie de langue), vérifications à sérialiser.
+- T8 : PDF en anglais quand la langue est l'arabe (pas de police arabe dans pdfkit). Données d'essai : client T8-C1, SO-2026-00001/00002, QUO-2026-00003/00004. `sales.credit.override` existait déjà dans permissions.ts ; seul le rôle Admin l'a (choix volontaire : dépassement réservé au responsable).
