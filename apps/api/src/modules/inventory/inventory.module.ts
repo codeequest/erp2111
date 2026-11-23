@@ -16,6 +16,7 @@ import { PriceListsService } from './price-lists.service';
 import { UnitConversionsController } from './unit-conversions.controller';
 import { UnitConversionsService } from './unit-conversions.service';
 import { WarehousesService } from './warehouses.service';
+import { StockService } from './stock.service';
 
 @Module({
   controllers: [
@@ -38,6 +39,7 @@ import { WarehousesService } from './warehouses.service';
     PriceListsService,
     UnitConversionsService,
     WarehousesService,
+    StockService,
   ],
   exports: [
     InventoryService,
@@ -45,6 +47,7 @@ import { WarehousesService } from './warehouses.service';
     CatalogService,
     UnitConversionsService,
     WarehousesService,
+    StockService,
   ],
 })
 export class InventoryModule {}
