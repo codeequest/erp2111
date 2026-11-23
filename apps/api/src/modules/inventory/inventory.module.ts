@@ -17,6 +17,8 @@ import { UnitConversionsController } from './unit-conversions.controller';
 import { UnitConversionsService } from './unit-conversions.service';
 import { WarehousesService } from './warehouses.service';
 import { StockService } from './stock.service';
+import { StockQueryService } from './stock-query.service';
+import { StockOperationsService } from './stock-operations.service';
 
 @Module({
   controllers: [
@@ -40,6 +42,8 @@ import { StockService } from './stock.service';
     UnitConversionsService,
     WarehousesService,
     StockService,
+    StockQueryService,
+    StockOperationsService,
   ],
   exports: [
     InventoryService,
