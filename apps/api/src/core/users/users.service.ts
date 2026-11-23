@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import {
   ADMIN_ROLE_NAME,
+  type AdminRoleOption,
   type AdminUserDetail,
   type AdminUserListItem,
   type Paginated,
@@ -64,6 +65,13 @@ export class UsersService {
       }),
     ]);
     return { items: rows.map(toDetail), total, page: query.page, pageSize: query.pageSize };
+  }
+
+  roleOptions(): Promise<AdminRoleOption[]> {
+    return this.prisma.role.findMany({
+      select: { id: true, name: true, isSystem: true, description: true },
+      orderBy: [{ isSystem: 'desc' }, { name: 'asc' }],
+    });
   }
 
   async get(id: string): Promise<AdminUserDetail> {

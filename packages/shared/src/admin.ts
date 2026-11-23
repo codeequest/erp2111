@@ -3,6 +3,7 @@
  *
  * Endpoints (prefix /api/v1):
  *   GET    /users?search=&status=active|inactive|all&page=&pageSize=  → Paginated<AdminUserListItem>   admin.users.manage
+ *   GET    /users/role-options                                       → AdminRoleOption[] (roles to assign)
  *   GET    /users/:id                                                → AdminUserDetail
  *   POST   /users                    AdminCreateUserRequest          → AdminUserDetail (201)
  *   PATCH  /users/:id                AdminUpdateUserRequest          → AdminUserDetail
@@ -33,6 +34,11 @@ export interface AdminRoleRef {
   id: string;
   name: string;
   isSystem: boolean;
+}
+
+/** A role that can be assigned in the user form (needs only admin.users.manage). */
+export interface AdminRoleOption extends AdminRoleRef {
+  description: string | null;
 }
 
 export interface AdminUserListItem {

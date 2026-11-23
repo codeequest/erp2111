@@ -28,6 +28,13 @@ export class UsersController {
     return this.usersService.list(query);
   }
 
+  @Get('role-options')
+  @RequirePermissions('admin.users.manage')
+  @ApiOperation({ summary: 'Roles that can be assigned to a user' })
+  roleOptions() {
+    return this.usersService.roleOptions();
+  }
+
   @Get(':id')
   @RequirePermissions('admin.users.manage')
   @ApiOperation({ summary: 'Get a user with their roles' })
