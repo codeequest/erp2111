@@ -289,8 +289,8 @@ export function QuotationForm({ initial, defaultCustomerId }: { initial?: SalesO
         </CardBody>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <div className="space-y-6">
+        <Card>
           <CardHeader title={t('form.lines')} />
           <CardBody className="space-y-4">
             <div ref={pickerRef} className="relative">
@@ -452,10 +452,10 @@ export function QuotationForm({ initial, defaultCustomerId }: { initial?: SalesO
           </CardBody>
         </Card>
 
-        <Card className="h-fit">
+        <Card className="ms-auto w-full max-w-md">
           <CardHeader title={t('detail.totals')} />
           <CardBody className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t('form.docDiscount')}>
                 <Select value={discountType} onChange={(e) => setDiscountType(e.target.value as SalesDiscountType | '')}>
                   <option value="">{t('form.discountNone')}</option>

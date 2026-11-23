@@ -122,7 +122,7 @@ export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
   }
   if (!order) return <Spinner label={tc('labels.loading')} />;
 
-  const isQuotation = order.status === 'QUOTATION';
+  const isQuotation = !order.confirmedAt;
   const credit = confirmError?.code === 'CREDIT_LIMIT_EXCEEDED' ? confirmError : null;
   const stock = confirmError?.code === 'INSUFFICIENT_STOCK' ? confirmError : null;
 
@@ -136,11 +136,13 @@ export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
         status={<SalesStatusBadge status={order.status} />}
         subtitle={
           <>
-            <Link href={`/sales/customers/${order.customer.id}`} className="font-medium text-slate-700 hover:text-mod-sales-strong hover:underline">
-              {order.customer.name}
-            </Link>
+            <bdi>
+              <Link href={`/sales/customers/${order.customer.id}`} className="font-medium text-slate-700 hover:text-mod-sales-strong hover:underline">
+                {order.customer.name}
+              </Link>
+            </bdi>
             {' · '}
-            {f.date(order.orderDate)}
+            <bdi>{f.date(order.orderDate)}</bdi>
             {order.confirmedAt && order.quotationNo && <> · {t('detail.fromQuotation', { number: order.quotationNo })}</>}
           </>
         }
@@ -224,7 +226,10 @@ export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
             <CardHeader title={t('detail.totals')} />
             <CardBody>
               <dl className="divide-y divide-slate-100">
-                <InfoRow label={tc('labels.subtotal')}>{f.money(order.subtotal)}</InfoRow>
+                {/* Gross before any discount, so that gross - discounts = total excl. tax */}
+                <InfoRow label={tc('labels.subtotal')}>
+                  {f.money((Math.round((Number(order.netTotal) + Number(order.discountTotal)) * 100) / 100).toFixed(2))}
+                </InfoRow>
                 {Number(order.discountTotal) > 0 && (
                   <InfoRow label={t('detail.discount')}>−{f.money(order.discountTotal)}</InfoRow>
                 )}
