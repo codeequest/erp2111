@@ -6,7 +6,7 @@
  *  - GET   /                     list. Items carry purchasePrice / cost / profit / marginPercent only
  *                                with inventory.cost.view (like averageCost).                [product.read]
  *  - GET   /:id                  detail, same cost rule, plus preferredSupplier.              [product.read]
- *  - POST  /, PATCH /:id         ProductInput also accepts purchasePrice (needs inventory.cost.view,
+ *  - POST  /, PATCH /:id         body ProductWriteInput = ProductInput + purchasePrice (needs inventory.cost.view,
  *                                403 otherwise) and preferredSupplierId (must exist, else 400). [product.write]
  *  - GET   /export?format=xlsx   same query as GET / (search, categoryId, lowStock, status, sort, order;
  *                                page / pageSize ignored). format=csv (default) keeps the CSV.
@@ -141,9 +141,16 @@ export interface ProductInput {
   taxRateId?: string | null;
   salePrice: string;
   minStock?: string;
+}
+
+/**
+ * Full body accepted by POST /inventory/products and PATCH /:id (T3). Kept apart from
+ * ProductInput so forms typed on ProductInput keep compiling; switch to this type to send them.
+ */
+export interface ProductWriteInput extends ProductInput {
   /** Requires inventory.cost.view (403 otherwise). Default "0" */
   purchasePrice?: string;
-  /** null removes it */
+  /** Must be an existing supplier; null removes it */
   preferredSupplierId?: string | null;
 }
 
