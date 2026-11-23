@@ -152,7 +152,7 @@ export function UnitsScreen() {
       key: 'rule',
       header: t('conversions.rule'),
       cell: (c) => (
-        <span dir="ltr" className="font-medium text-slate-900 tabular-nums">
+        <span dir="ltr" className="font-medium whitespace-nowrap text-slate-900 tabular-nums">
           {equation(c)}
         </span>
       ),
