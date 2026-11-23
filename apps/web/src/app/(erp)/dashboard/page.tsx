@@ -207,7 +207,7 @@ export default function DashboardPage() {
                             )}
                           />
                         )}
-                        <span className="min-w-0 truncate">
+                        <span className="min-w-0 leading-tight">
                           {tn.raw(`items.${item.key}.label`, undefined, item.label)}
                         </span>
                         <ArrowRight

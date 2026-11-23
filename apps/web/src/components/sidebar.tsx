@@ -129,7 +129,10 @@ export function Sidebar({
       {/* Navigation */}
       <nav
         aria-label={tn('sidebar.mainMenu')}
-        className={clsx('flex-1 overflow-y-auto py-4', collapsed ? 'px-2' : 'px-3')}
+        className={clsx(
+          'flex-1 overflow-y-auto py-4 [scrollbar-color:#334155_transparent] [scrollbar-width:thin]',
+          collapsed ? 'px-2' : 'px-3',
+        )}
       >
         {collapsed ? (
           <ul className="space-y-1">

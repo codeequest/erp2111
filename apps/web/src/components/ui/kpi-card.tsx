@@ -84,7 +84,7 @@ export function KpiCard({
               <span className="font-normal text-slate-500">{tc('kpi.vsLastMonth')}</span>
             </p>
           ) : (
-            hint && <p className="mt-1 truncate text-xs text-slate-500">{hint}</p>
+            hint && <p className="mt-1 line-clamp-2 text-xs text-slate-500">{hint}</p>
           )}
         </>
       )}

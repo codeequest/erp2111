@@ -81,10 +81,6 @@ export default function LoginPage() {
   const t = useT('auth');
   const tc = useT('common');
 
-  useEffect(() => {
-    document.title = `${t('metaTitle')} · ${tc('appName')}`;
-  }, [t, tc]);
-
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-slate-900 p-10 text-white lg:flex">
