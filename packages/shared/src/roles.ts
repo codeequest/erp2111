@@ -75,6 +75,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     isSystem: false,
     permissions: [
       'dashboard.summary.view',
+      'dashboard.reports.view',
       'inventory.product.read',
       'inventory.stock.read',
       'inventory.cost.view',
