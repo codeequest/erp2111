@@ -29,5 +29,6 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 - Web : pas de tests automatisés (vérifications Playwright manuelles par les agents).
 - T3 : données d'essai en base (produits T3-UI-687526, T3X-49054 ; prix BEV-004 passé à 3,30). Erreurs 400 de l'API (dont erreurs par ligne d'import) non traduites. Champ fournisseur préféré masqué tant que /purchasing/suppliers répond 501 : à réactiver après T6.
 - T1 : grille de permissions vérifiée en anglais seulement ; comptes de test désactivés qa.t1@test.local et qa.magasin@test.local ; noms des rôles par défaut non traduits (données en base).
-- T4 : écrans fusionnés, vérification Playwright de l'agent interrompue par la limite d'usage (à couvrir par la QA).
+- T4 : écrans fusionnés et vérifiés (fr/ar, 320/360 px). Données d'essai en base : catégories « UI Alpha/Bravo/Charlie 9832 », unité UA241, entrepôt WT206.
+- Serveurs de dev : 3 serveurs de l'agent T4 encore actifs (PID 12948, 12804, 7428), arrêt refusé par la règle d'autorisation : décision laissée au client. Mémoire limitée : un serveur de dev par agent, arrêté par lui.
 - Outillage : navigateur Playwright partagé entre agents (cookie de langue), vérifications à sérialiser.
