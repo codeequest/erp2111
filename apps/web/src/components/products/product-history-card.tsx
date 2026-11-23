@@ -1,38 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { History, Loader2 } from 'lucide-react';
+import { History } from 'lucide-react';
 import type { HistoryEntry } from '@erp/shared';
+import { Alert, Card, CardBody, CardHeader, Spinner } from '@/components/ui';
+import { useFormat, useT } from '@/i18n';
 import { api } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
-
-const FIELD_LABELS: Record<string, string> = {
-  sku: 'SKU',
-  barcode: 'Barcode',
-  name: 'Name',
-  description: 'Description',
-  categoryId: 'Category',
-  baseUnitId: 'Base unit',
-  taxRateId: 'Tax rate',
-  salePrice: 'Sale price',
-  minStock: 'Minimum stock',
-  isActive: 'Active',
-  packUnits: 'Pack sizes',
-  image: 'Photo',
-};
-
-const ACTION_LABELS: Record<string, string> = {
-  create: 'Created',
-  update: 'Edited',
-  import: 'Imported',
-  activate: 'Activated',
-  deactivate: 'Deactivated',
-  'bulk adjustPrice': 'Bulk price change',
-  'bulk setCategory': 'Bulk category change',
-  'bulk activate': 'Bulk activation',
-  'bulk deactivate': 'Bulk deactivation',
-  'price list': 'Price list change',
-};
+import { useErrorText } from './ui';
 
 const INITIAL = 8;
 
@@ -41,6 +15,10 @@ const INITIAL = 8;
  * on this page, so the list reloads.
  */
 export function ProductHistoryCard({ productId, version }: { productId: string; version: string }) {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const errorText = useErrorText();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -48,59 +26,79 @@ export function ProductHistoryCard({ productId, version }: { productId: string; 
   useEffect(() => {
     api<HistoryEntry[]>(`/inventory/products/${productId}/history`)
       .then(setEntries)
-      .catch((e: Error) => setError(e.message));
-  }, [productId, version]);
+      .catch((e) => setError(errorText(e)));
+  }, [productId, version, errorText]);
 
   const visible = showAll ? entries : entries?.slice(0, INITIAL);
 
+  function actionLabel(action: string) {
+    // "bulk price 5%" carries the percentage.
+    const m = /^bulk price (-?[\d.]+)%$/.exec(action);
+    if (m) return t('history.actions.bulkPrice', { percent: f.percent(m[1], true) });
+    return t.raw(`history.actions.${action.replaceAll(' ', '_')}`, undefined, action);
+  }
+
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <History className="size-4 text-slate-400" /> Change history
-      </h2>
-      {error ? (
-        <p className="text-sm text-red-600">{error}</p>
-      ) : !visible ? (
-        <Loader2 className="mx-auto size-5 animate-spin text-slate-400" />
-      ) : visible.length === 0 ? (
-        <p className="text-sm text-slate-500">No changes recorded.</p>
-      ) : (
-        <ol className="relative space-y-4 border-l border-slate-200 pl-4">
-          {visible.map((h) => (
-            <li key={h.id} className="relative">
-              <span className="absolute top-1.5 -left-[1.3rem] size-2 rounded-full bg-slate-300 ring-4 ring-white" />
-              <p className="text-sm">
-                <span className="font-medium text-slate-900">
-                  {ACTION_LABELS[h.action] ?? h.action}
-                </span>
-                <span className="text-slate-500">
-                  {' '}
-                  · {h.user ?? 'unknown user'} · {formatDateTime(h.createdAt)}
-                </span>
-              </p>
-              {h.action !== 'create' && h.changes.length > 0 && (
-                <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
-                  {h.changes.map((c) => (
-                    <li key={c.field}>
-                      {FIELD_LABELS[c.field] ?? c.field}:{' '}
-                      <span className="text-slate-400 line-through">{c.from ?? 'empty'}</span> →{' '}
-                      <span className="font-medium text-slate-800">{c.to ?? 'empty'}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-      {entries && entries.length > INITIAL && (
-        <button
-          onClick={() => setShowAll(!showAll)}
-          className="mt-3 text-xs font-medium text-mod-inventory hover:underline"
-        >
-          {showAll ? 'Show fewer' : `Show all ${entries.length} changes`}
-        </button>
-      )}
-    </section>
+    <Card>
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <History aria-hidden className="size-4 text-slate-400" /> {t('history.title')}
+          </span>
+        }
+      />
+      <CardBody>
+        {error ? (
+          <Alert tone="error">{error}</Alert>
+        ) : !visible ? (
+          <Spinner label={tc('labels.loading')} />
+        ) : visible.length === 0 ? (
+          <p className="text-sm text-slate-500">{t('history.empty')}</p>
+        ) : (
+          <ol className="relative space-y-4 border-s border-slate-200 ps-4">
+            {visible.map((h) => (
+              <li key={h.id} className="relative">
+                <span
+                  aria-hidden
+                  className="absolute top-1.5 -start-[1.3rem] size-2 rounded-full bg-slate-300 ring-4 ring-white"
+                />
+                <p className="text-sm">
+                  <span className="font-medium text-slate-900">{actionLabel(h.action)}</span>
+                  <span className="text-slate-500">
+                    {' '}
+                    · {h.user ?? t('history.unknownUser')} · {f.dateTime(h.createdAt)}
+                  </span>
+                </p>
+                {h.action !== 'create' && h.changes.length > 0 && (
+                  <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+                    {h.changes.map((c) => (
+                      <li key={c.field}>
+                        {t.raw(`history.fields.${c.field}`, undefined, c.field)}:{' '}
+                        <span className="text-slate-400 line-through">
+                          {c.from ?? t('history.emptyValue')}
+                        </span>{' '}
+                        <span aria-hidden className="inline-block rtl:rotate-180">→</span>{' '}
+                        <span className="font-medium text-slate-800">
+                          {c.to ?? t('history.emptyValue')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {entries && entries.length > INITIAL && (
+          <button
+            type="button"
+            onClick={() => setShowAll(!showAll)}
+            className="mt-3 rounded text-xs font-medium text-mod-inventory-strong hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            {showAll ? t('history.showFewer') : t('history.showAll', { count: entries.length })}
+          </button>
+        )}
+      </CardBody>
+    </Card>
   );
 }

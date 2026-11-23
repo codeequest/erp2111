@@ -3,18 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  ImageIcon,
-  Loader2,
-  Pencil,
-  Plus,
-  Search,
-  Tags,
-  X,
-} from 'lucide-react';
+import { Check, ImageIcon, Pencil, Plus, Search, Tags, X } from 'lucide-react';
 import type {
   Paginated,
   PriceLine,
@@ -22,29 +11,46 @@ import type {
   PriceListRow,
   SetProductPricesInput,
 } from '@erp/shared';
+import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  Checkbox,
+  EmptyState,
+  Field,
+  Input,
+  PageHeader,
+  Pagination,
+  Spinner,
+  focusRing,
+  useToast,
+} from '@/components/ui';
+import { useFormat, useT, type TFunction } from '@/i18n';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatMoney } from '@/lib/format';
-import {
-  Breadcrumbs,
-  ErrorBox,
-  StatusBadge,
-  btnPrimary,
-  btnSecondary,
-  fieldClass,
-  inputClass,
-} from '@/components/products/ui';
+import { ActiveBadge, normaliseDecimal, useErrorText } from '@/components/products/ui';
 
 const PRICE = /^\d{1,14}(\.\d{1,4})?$/;
 const PERCENT = /^-?\d{1,4}(\.\d{1,2})?$/;
 
-function describePercent(p: string) {
+function describePercent(
+  t: TFunction<'products'>,
+  percent: (v: string, fromPercent?: boolean) => string,
+  p: string,
+) {
   const n = Number(p);
-  if (n === 0) return 'Same as the sale price';
-  return n < 0 ? `${-n}% below the sale price` : `${n}% above the sale price`;
+  if (!Number.isFinite(n) || n === 0) return t('priceLists.same');
+  return n < 0
+    ? t('priceLists.below', { percent: percent(String(-n), true) })
+    : t('priceLists.above', { percent: percent(String(n), true) });
 }
 
 export default function PriceListsPage() {
+  const t = useT('products');
+  const f = useFormat();
+  const toast = useToast();
+  const errorText = useErrorText();
   const { can } = useAuth();
   const canWrite = can('inventory.product.write');
   const [lists, setLists] = useState<PriceListRow[] | null>(null);
@@ -58,42 +64,33 @@ export default function PriceListsPage() {
       setLists(rows);
       setSelectedId((id) => id ?? rows.find((r) => r.isActive)?.id ?? rows[0]?.id ?? null);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
-  }, []);
+  }, [errorText]);
   useEffect(() => {
     void load();
   }, [load]);
 
   const selected = lists?.find((l) => l.id === selectedId) ?? null;
+  const pct = (v: string, fromPercent?: boolean) => f.percent(v, fromPercent);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <Breadcrumbs
-          trail={[{ label: 'Products', href: '/inventory/products' }, { label: 'Price lists' }]}
-        />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="grid size-10 place-items-center rounded-lg bg-mod-inventory/10">
-              <Tags className="size-5 text-mod-inventory" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-slate-900">Price lists</h1>
-              <p className="text-sm text-slate-500">
-                Different selling prices for different kinds of customers
-              </p>
-            </div>
-          </div>
-          {canWrite && (
-            <button onClick={() => setEditing('new')} className={btnPrimary}>
-              <Plus className="size-4" /> New price list
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="mx-auto max-w-screen-2xl space-y-6">
+      <PageHeader
+        module="inventory"
+        breadcrumbs={[{ label: t('title'), href: '/inventory/products' }, { label: t('priceLists.title') }]}
+        title={t('priceLists.title')}
+        subtitle={t('priceLists.subtitle')}
+        actions={
+          canWrite && (
+            <Button icon={Plus} onClick={() => setEditing('new')}>
+              {t('priceLists.new')}
+            </Button>
+          )
+        }
+      />
 
-      {error && <ErrorBox message={error} />}
+      {error && <Alert tone="error">{error}</Alert>}
 
       {editing && (
         <PriceListForm
@@ -102,49 +99,53 @@ export default function PriceListsPage() {
           onSaved={async (row) => {
             setEditing(null);
             setSelectedId(row.id);
+            toast.success(t('priceLists.saved'));
             await load();
           }}
         />
       )}
 
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
-        {/* Lists */}
-        <aside className="space-y-2">
+        <aside className="space-y-2" aria-label={t('priceLists.title')}>
           {!lists ? (
-            <Loader2 className="mx-auto my-6 size-5 animate-spin text-slate-400" />
+            <Spinner label={t('common:labels.loading')} className="py-6" />
           ) : lists.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
-              No price lists yet.
-              {canWrite && ' Create one, e.g. “Wholesale” at −10%.'}
-            </div>
+            <Card>
+              <EmptyState
+                module="inventory"
+                icon={Tags}
+                title={t('priceLists.none')}
+                description={canWrite ? t('priceLists.noneHint') : undefined}
+              />
+            </Card>
           ) : (
             lists.map((l) => (
               <button
                 key={l.id}
+                type="button"
+                aria-pressed={l.id === selectedId}
                 onClick={() => setSelectedId(l.id)}
                 className={clsx(
-                  'w-full rounded-xl border bg-white p-4 text-left transition',
+                  'w-full rounded-xl border bg-white p-4 text-start transition',
+                  focusRing,
                   l.id === selectedId
-                    ? 'border-mod-inventory ring-2 ring-mod-inventory/15'
+                    ? 'border-primary ring-2 ring-primary/15'
                     : 'border-slate-200 hover:border-slate-300',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={clsx('font-medium', !l.isActive && 'text-slate-400')}>
-                    {l.name}
-                  </span>
-                  {!l.isActive && <StatusBadge active={false} />}
+                  <span className={clsx('font-medium', !l.isActive && 'text-slate-500')}>{l.name}</span>
+                  {!l.isActive && <ActiveBadge active={false} />}
                 </div>
-                <p className="mt-1 text-xs text-slate-500">{describePercent(l.adjustPercent)}</p>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  {l.itemCount} fixed price{l.itemCount === 1 ? '' : 's'}
+                <p className="mt-1 text-xs text-slate-500">{describePercent(t, pct, l.adjustPercent)}</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {t('priceLists.fixedCount', { count: l.itemCount })}
                 </p>
               </button>
             ))
           )}
         </aside>
 
-        {/* Prices of the selected list */}
         {selected && (
           <PriceEditor
             key={selected.id}
@@ -159,7 +160,7 @@ export default function PriceListsPage() {
                 });
                 await load();
               } catch (e) {
-                setError((e as Error).message);
+                toast.error(errorText(e));
               }
             }}
             onPricesChanged={load}
@@ -181,20 +182,27 @@ function PriceListForm({
   onCancel: () => void;
   onSaved: (row: PriceListRow) => void;
 }) {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const errorText = useErrorText();
   const [name, setName] = useState(list?.name ?? '');
   const [description, setDescription] = useState(list?.description ?? '');
   const [percent, setPercent] = useState(list ? String(Number(list.adjustPercent)) : '0');
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [percentError, setPercentError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const p = percent.trim().replace(/^\+/, '');
-    if (!name.trim()) return setError('Enter a name');
-    if (!PERCENT.test(p) || Number(p) <= -90 || Number(p) > 1000) {
-      return setError('The percentage must be a number above -90 and at most 1000');
-    }
+    const p = normaliseDecimal(percent).replace(/^\+/, '');
+    const badName = !name.trim();
+    const badPct = !PERCENT.test(p) || Number(p) <= -90 || Number(p) > 1000;
+    setNameError(badName ? t('priceLists.errorName') : null);
+    setPercentError(badPct ? t('priceLists.errorPercent') : null);
+    if (badName || badPct) return;
     setBusy(true);
     try {
       const body = JSON.stringify({ name, description, adjustPercent: p });
@@ -204,66 +212,62 @@ function PriceListForm({
       );
       onSaved(row);
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
       setBusy(false);
     }
   }
 
+  const p = normaliseDecimal(percent);
   return (
-    <form
-      onSubmit={save}
-      className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end"
-    >
-      <label>
-        <span className="mb-1 block text-sm font-medium text-slate-700">Name</span>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-          placeholder="Wholesale"
-          maxLength={60}
-          autoFocus
-        />
-      </label>
-      <label>
-        <span className="mb-1 block text-sm font-medium text-slate-700">Description</span>
-        <input
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className={inputClass}
-          placeholder="Shops and resellers"
-          maxLength={300}
-        />
-      </label>
-      <label>
-        <span className="mb-1 block text-sm font-medium text-slate-700">Default change (%)</span>
-        <input
-          value={percent}
-          onChange={(e) => setPercent(e.target.value)}
-          inputMode="decimal"
-          className={clsx(inputClass, 'tabular-nums')}
-          placeholder="-10"
-        />
-      </label>
-      <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className={btnSecondary}>
-          Cancel
-        </button>
-        <button type="submit" disabled={busy} className={btnPrimary}>
-          {busy && <Loader2 className="size-4 animate-spin" />}
-          {list ? 'Save' : 'Create'}
-        </button>
-      </div>
-      <p className="text-xs text-slate-500 sm:col-span-4">
-        Products without their own price in this list are sold at their sale price changed by this
-        percentage (e.g. −10 for 10% off). {describePercent(PERCENT.test(percent) ? percent : '0')}.
-      </p>
-      {error && (
-        <div className="sm:col-span-4">
-          <ErrorBox message={error} />
-        </div>
-      )}
-    </form>
+    <Card>
+      <form onSubmit={save} noValidate>
+        <CardBody className="grid gap-4 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-start">
+          <Field label={t('fields.name')} required error={nameError}>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('priceLists.namePlaceholder')}
+              maxLength={60}
+              autoFocus
+            />
+          </Field>
+          <Field label={t('fields.description')}>
+            <Input
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t('priceLists.descriptionPlaceholder')}
+              maxLength={300}
+            />
+          </Field>
+          <Field label={t('priceLists.percent')} required error={percentError}>
+            <Input
+              numeric
+              value={percent}
+              onChange={(e) => setPercent(e.target.value)}
+              placeholder="-10"
+              dir="ltr"
+            />
+          </Field>
+          <div className="flex gap-2 sm:mt-7">
+            <Button variant="secondary" onClick={onCancel}>
+              {tc('actions.cancel')}
+            </Button>
+            <Button type="submit" loading={busy}>
+              {list ? tc('actions.save') : tc('actions.create')}
+            </Button>
+          </div>
+          <p className="text-xs text-slate-500 sm:col-span-4">
+            {t('priceLists.percentHint')}{' '}
+            {describePercent(t, (v, fp) => f.percent(v, fp), PERCENT.test(p) ? p : '0')}
+          </p>
+          {error && (
+            <Alert tone="error" className="sm:col-span-4">
+              {error}
+            </Alert>
+          )}
+        </CardBody>
+      </form>
+    </Card>
   );
 }
 
@@ -282,31 +286,40 @@ function PriceEditor({
   onToggle: () => void;
   onPricesChanged: () => void;
 }) {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const errorText = useErrorText();
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [onlyFixed, setOnlyFixed] = useState(false);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paginated<PriceListProductRow> | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const PAGE_SIZE = 20;
 
   useEffect(() => {
-    const t = setTimeout(() => {
+    const id = setTimeout(() => {
       setSearch(searchInput.trim());
       setPage(1);
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(id);
   }, [searchInput]);
 
   useEffect(() => {
-    const params = new URLSearchParams({ page: String(page), pageSize: '20' });
+    const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
     if (search) params.set('search', search);
     if (onlyFixed) params.set('onlyFixed', 'true');
+    setLoading(true);
     api<Paginated<PriceListProductRow>>(`/inventory/price-lists/${list.id}/products?${params}`)
-      .then(setData)
-      .catch((e: Error) => setError(e.message));
-  }, [list.id, search, onlyFixed, page]);
-
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+      .then((d) => {
+        setData(d);
+        setError(null);
+      })
+      .catch((e) => setError(errorText(e)))
+      .finally(() => setLoading(false));
+  }, [list.id, search, onlyFixed, page, errorText]);
 
   function replaceRow(row: PriceListProductRow) {
     setData((d) =>
@@ -316,93 +329,99 @@ function PriceEditor({
   }
 
   return (
-    <section className="min-w-0 rounded-xl border border-slate-200 bg-white">
+    <Card className="min-w-0 overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-4">
         <div>
           <h2 className="font-semibold text-slate-900">{list.name}</h2>
           <p className="text-sm text-slate-500">
             {list.description ? `${list.description} · ` : ''}
-            {describePercent(list.adjustPercent)}
+            {describePercent(t, (v, fp) => f.percent(v, fp), list.adjustPercent)}
           </p>
         </div>
         {canWrite && (
           <div className="flex gap-2">
-            <button onClick={onToggle} className={clsx(btnSecondary, 'px-2 py-1 text-xs')}>
-              {list.isActive ? 'Deactivate' : 'Activate'}
-            </button>
-            <button onClick={onEdit} className={clsx(btnSecondary, 'px-2 py-1 text-xs')}>
-              <Pencil className="size-3.5" /> Edit
-            </button>
+            <Button variant="secondary" size="sm" onClick={onToggle}>
+              {list.isActive ? t('actions.deactivate') : t('actions.activate')}
+            </Button>
+            <Button variant="secondary" size="sm" icon={Pencil} onClick={onEdit}>
+              {tc('actions.edit')}
+            </Button>
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-3">
-        <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-          <input
+      <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:max-w-sm">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+          />
+          <Input
+            type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search products…"
-            aria-label="Search products"
-            className={clsx(inputClass, 'py-1.5 pl-9')}
+            placeholder={t('priceLists.search')}
+            aria-label={t('priceLists.search')}
+            className="ps-9"
           />
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
-          <input
-            type="checkbox"
-            checked={onlyFixed}
-            onChange={(e) => {
-              setOnlyFixed(e.target.checked);
-              setPage(1);
-            }}
-          />
-          Only products with their own price
-        </label>
+        <Checkbox
+          label={t('priceLists.onlyFixed')}
+          checked={onlyFixed}
+          onChange={(e) => {
+            setOnlyFixed(e.target.checked);
+            setPage(1);
+          }}
+        />
       </div>
 
       {error && (
-        <div className="p-3">
-          <ErrorBox message={error} />
+        <div className="p-4">
+          <Alert tone="error">{error}</Alert>
         </div>
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-medium text-slate-500 uppercase">
+        <table className="w-full text-sm" aria-busy={loading || undefined}>
+          <caption className="sr-only">{list.name}</caption>
+          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase rtl:tracking-normal rtl:normal-case">
             <tr>
-              <th className="px-4 py-2.5">Product</th>
-              <th className="px-4 py-2.5">Unit</th>
-              <th className="px-4 py-2.5 text-right">Sale price</th>
-              <th className="w-56 px-4 py-2.5">Price in {list.name}</th>
+              <th scope="col" className="h-10 px-4 text-start">
+                {t('fields.product')}
+              </th>
+              <th scope="col" className="h-10 px-4 text-start">
+                {t('fields.unit')}
+              </th>
+              <th scope="col" className="h-10 px-4 text-end">
+                {t('fields.salePrice')}
+              </th>
+              <th scope="col" className="h-10 w-60 px-4 text-start">
+                {t('priceLists.priceIn', { name: list.name })}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {data?.items.map((row) =>
               row.lines.map((line, i) => (
-                <tr key={`${row.product.id}-${line.unit.id}`} className={i > 0 ? 'border-t-0' : ''}>
+                <tr key={`${row.product.id}-${line.unit.id}`}>
                   {i === 0 && (
                     <td className="px-4 py-2 align-top" rowSpan={row.lines.length}>
                       <Link
                         href={`/inventory/products/${row.product.id}`}
-                        className="flex items-center gap-3"
+                        className={clsx('flex items-center gap-3 rounded', focusRing)}
                       >
                         <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded bg-slate-100">
                           {row.product.imageUrl ? (
-                            <img
-                              src={row.product.imageUrl}
-                              alt=""
-                              className="size-full object-cover"
-                            />
+                            <img src={row.product.imageUrl} alt="" className="size-full object-cover" />
                           ) : (
-                            <ImageIcon className="size-4 text-slate-300" />
+                            <ImageIcon aria-hidden className="size-4 text-slate-300" />
                           )}
                         </span>
                         <span>
-                          <span className="block font-medium text-slate-900 hover:text-mod-inventory">
+                          <span className="block font-medium text-slate-900 hover:text-mod-inventory-strong">
                             {row.product.name}
                           </span>
-                          <span className="font-mono text-xs text-slate-500">
+                          <span dir="ltr" className="font-mono text-xs text-slate-500">
                             {row.product.sku}
                           </span>
                         </span>
@@ -412,11 +431,11 @@ function PriceEditor({
                   <td className="px-4 py-2 text-slate-600">
                     {line.unit.code}
                     {line.factor !== '1' && (
-                      <span className="text-xs text-slate-400"> ({Number(line.factor)})</span>
+                      <span className="text-xs text-slate-500"> ({f.qty(line.factor)})</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-right text-slate-500 tabular-nums">
-                    {formatMoney(line.standardPrice)}
+                  <td className="px-4 py-2 text-end text-slate-500 tabular-nums">
+                    {f.money(line.standardPrice)}
                   </td>
                   <td className="px-4 py-2">
                     <PriceCell
@@ -432,38 +451,18 @@ function PriceEditor({
             )}
           </tbody>
         </table>
-        {!data && <Loader2 className="mx-auto my-10 size-6 animate-spin text-slate-400" />}
+        {!data && loading && <Spinner label={tc('labels.loading')} className="py-10" />}
         {data?.items.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-slate-500">
-            {onlyFixed ? 'No product has its own price in this list yet.' : 'No products found.'}
+            {onlyFixed ? t('priceLists.noFixed') : tc('labels.noResults')}
           </p>
         )}
       </div>
 
       {data && data.total > data.pageSize && (
-        <div className="flex items-center justify-end gap-1 border-t border-slate-200 px-4 py-2 text-sm text-slate-600">
-          <button
-            onClick={() => setPage(page - 1)}
-            disabled={page <= 1}
-            aria-label="Previous page"
-            className="rounded p-1.5 hover:bg-slate-100 disabled:opacity-40"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <span className="px-2">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            onClick={() => setPage(page + 1)}
-            disabled={page >= totalPages}
-            aria-label="Next page"
-            className="rounded p-1.5 hover:bg-slate-100 disabled:opacity-40"
-          >
-            <ChevronRight className="size-4" />
-          </button>
-        </div>
+        <Pagination page={page} pageSize={data.pageSize} total={data.total} onPageChange={setPage} />
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -481,13 +480,18 @@ function PriceCell({
   canWrite: boolean;
   onSaved: (row: PriceListProductRow) => void;
 }) {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const errorText = useErrorText();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function save(price: string | null) {
-    if (price !== null && !PRICE.test(price)) return setError('Enter a price like 12.50');
+  async function save(raw: string | null) {
+    const price = raw === null ? null : normaliseDecimal(raw);
+    if (price !== null && !PRICE.test(price)) return setError(t('form.errors.price'));
     setBusy(true);
     setError(null);
     try {
@@ -500,7 +504,7 @@ function PriceCell({
       );
       setEditing(false);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -510,81 +514,87 @@ function PriceCell({
     return (
       <div>
         <div className="flex items-center gap-1">
-          <input
+          <Input
+            numeric
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void save(value.trim());
+              if (e.key === 'Enter') void save(value);
               if (e.key === 'Escape') setEditing(false);
             }}
-            inputMode="decimal"
-            aria-label={`Price for ${line.unit.code}`}
-            className={clsx(fieldClass, 'w-28 py-1 tabular-nums')}
+            aria-label={t('priceLists.priceFor', { unit: line.unit.code })}
+            className="w-28"
+            invalid={!!error}
             autoFocus
           />
-          <button
-            onClick={() => save(value.trim())}
-            disabled={busy}
-            className="rounded p-1 text-emerald-600 hover:bg-emerald-50"
-            aria-label="Save price"
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-          </button>
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
+            icon={Check}
+            onClick={() => save(value)}
+            loading={busy}
+            className="text-emerald-700"
+            aria-label={tc('actions.save')}
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            icon={X}
             onClick={() => setEditing(false)}
-            className="rounded p-1 text-slate-500 hover:bg-slate-100"
-            aria-label="Cancel"
-          >
-            <X className="size-4" />
-          </button>
+            aria-label={tc('actions.cancel')}
+          />
         </div>
-        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-1 text-xs text-red-700">
+            {error}
+          </p>
+        )}
       </div>
     );
   }
 
   return (
     <div className="flex items-center gap-2">
-      <span
-        className={clsx(
-          'tabular-nums',
-          line.fixed ? 'font-semibold text-slate-900' : 'text-slate-600',
-        )}
-      >
-        {formatMoney(line.price)}
+      <span className={clsx('tabular-nums', line.fixed ? 'font-semibold text-slate-900' : 'text-slate-600')}>
+        {f.money(line.price)}
       </span>
       {line.fixed ? (
-        <span className="rounded bg-mod-inventory/10 px-1.5 py-0.5 text-[10px] font-medium text-mod-inventory uppercase">
-          Own price
+        <span className="rounded bg-mod-inventory/10 px-1.5 py-0.5 text-[10px] font-medium text-mod-inventory-strong">
+          {t('prices.ownPrice')}
         </span>
       ) : (
-        <span className="text-[10px] text-slate-400 uppercase">Auto</span>
+        <span className="text-[10px] text-slate-500">{t('priceLists.auto')}</span>
       )}
       {canWrite && (
-        <span className="ml-auto flex gap-1">
-          <button
+        <span className="ms-auto flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            icon={Pencil}
             onClick={() => {
               setValue(line.price);
               setEditing(true);
             }}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label={`Set price for ${line.unit.code}`}
-          >
-            <Pencil className="size-3.5" />
-          </button>
+            aria-label={t('priceLists.priceFor', { unit: line.unit.code })}
+          />
           {line.fixed && (
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => save(null)}
               disabled={busy}
-              className="rounded px-1.5 text-[11px] text-slate-500 hover:bg-slate-100"
-              title="Remove the own price and use the list percentage again"
+              title={t('priceLists.resetHint')}
             >
-              Reset
-            </button>
+              {tc('actions.reset')}
+            </Button>
           )}
         </span>
       )}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

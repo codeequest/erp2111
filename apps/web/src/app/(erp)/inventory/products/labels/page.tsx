@@ -3,16 +3,27 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import clsx from 'clsx';
-import { Loader2, Minus, Plus, Printer } from 'lucide-react';
+import { Minus, Plus, Printer } from 'lucide-react';
 import type { PriceListRow, ProductLabel } from '@erp/shared';
 import { api } from '@/lib/api';
-import { formatMoney } from '@/lib/format';
 import { Barcode } from '@/components/products/barcode';
-import { Breadcrumbs, ErrorBox, btnPrimary, fieldClass } from '@/components/products/ui';
+import { useErrorText } from '@/components/products/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  Field,
+  PageHeader,
+  Select,
+  Spinner,
+  focusRing,
+} from '@/components/ui';
+import { useFormat, useT } from '@/i18n';
 
 const SIZES = {
   small: {
-    label: 'Small · 38 × 25 mm',
     w: 38,
     h: 25,
     bar: 22,
@@ -20,7 +31,6 @@ const SIZES = {
     price: 'text-[9pt]',
   },
   medium: {
-    label: 'Medium · 50 × 30 mm',
     w: 50,
     h: 30,
     bar: 28,
@@ -28,7 +38,6 @@ const SIZES = {
     price: 'text-[11pt]',
   },
   large: {
-    label: 'Large · 70 × 40 mm',
     w: 70,
     h: 40,
     bar: 36,
@@ -42,13 +51,17 @@ const MAX_COPIES = 100;
 
 export default function LabelsPage() {
   return (
-    <Suspense fallback={<Loader2 className="mx-auto my-16 size-6 animate-spin text-slate-400" />}>
+    <Suspense fallback={<Spinner label="…" className="py-16" />}>
       <Labels />
     </Suspense>
   );
 }
 
 function Labels() {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const errorText = useErrorText();
   const params = useSearchParams();
   const ids = useMemo(() => (params.get('ids') ?? '').split(',').filter(Boolean), [params]);
 
@@ -73,8 +86,8 @@ function Labels() {
     if (priceListId) q.set('priceListId', priceListId);
     api<ProductLabel[]>(`/inventory/products/labels?${q}`)
       .then(setLabels)
-      .catch((e: Error) => setError(e.message));
-  }, [ids, priceListId]);
+      .catch((e) => setError(errorText(e)));
+  }, [ids, priceListId, errorText]);
 
   const s = SIZES[size];
   const sheet = (labels ?? []).flatMap((l) =>
@@ -95,96 +108,93 @@ function Labels() {
         }
       `}</style>
 
-      <div className="print:hidden">
-        <Breadcrumbs
-          trail={[{ label: 'Products', href: '/inventory/products' }, { label: 'Print labels' }]}
-        />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold text-slate-900">Print labels</h1>
-            <p className="text-sm text-slate-500">
-              Shelf and product labels with barcode. Products without a barcode get their SKU.
-            </p>
-          </div>
-          <button onClick={() => window.print()} disabled={!sheet.length} className={btnPrimary}>
-            <Printer className="size-4" /> Print {sheet.length} label{sheet.length === 1 ? '' : 's'}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        className="print:hidden"
+        module="inventory"
+        breadcrumbs={[{ label: t('title'), href: '/inventory/products' }, { label: t('labels.title') }]}
+        title={t('labels.title')}
+        subtitle={t('labels.subtitle')}
+        actions={
+          <Button icon={Printer} onClick={() => window.print()} disabled={!sheet.length}>
+            {t('labels.print', { count: sheet.length })}
+          </Button>
+        }
+      />
 
-      {error && <ErrorBox message={error} />}
+      {error && (
+        <Alert tone="error" className="print:hidden">
+          {error}
+        </Alert>
+      )}
 
       {!ids.length ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          No products chosen. Tick products in the product list and choose “Print labels”.
-        </div>
+        <Card className="print:hidden">
+          <EmptyState
+            module="inventory"
+            icon={Printer}
+            title={t('labels.noneTitle')}
+            description={t('labels.none')}
+          />
+        </Card>
       ) : !labels ? (
-        <Loader2 className="mx-auto my-16 size-6 animate-spin text-slate-400" />
+        <Spinner label={tc('labels.loading')} className="py-16" />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
-          {/* Options */}
           <aside className="space-y-4 print:hidden">
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-slate-700">Label size</span>
-                <select
-                  value={size}
-                  onChange={(e) => setSize(e.target.value as Size)}
-                  className={clsx(fieldClass, 'w-full')}
-                >
-                  {Object.entries(SIZES).map(([k, v]) => (
+            <Card className="space-y-3 p-4">
+              <Field label={t('labels.size')}>
+                <Select value={size} onChange={(e) => setSize(e.target.value as Size)}>
+                  {(Object.keys(SIZES) as Size[]).map((k) => (
                     <option key={k} value={k}>
-                      {v.label}
+                      {t(`labels.sizes.${k}`)} · {SIZES[k].w} × {SIZES[k].h} mm
                     </option>
                   ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-slate-700">Price</span>
-                <select
+                </Select>
+              </Field>
+              <Field label={t('labels.price')}>
+                <Select
                   value={priceListId}
                   onChange={(e) => setPriceListId(e.target.value)}
-                  className={clsx(fieldClass, 'w-full')}
                   disabled={!showPrice}
                 >
-                  <option value="">Sale price</option>
+                  <option value="">{t('fields.salePrice')}</option>
                   {priceLists.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
                   ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
+                </Select>
+              </Field>
+              <div className="flex flex-col">
+                <Checkbox
+                  label={t('labels.showPrice')}
                   checked={showPrice}
                   onChange={(e) => setShowPrice(e.target.checked)}
                 />
-                Show price
-              </label>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
+                <Checkbox
+                  label={t('labels.showSku')}
                   checked={showSku}
                   onChange={(e) => setShowSku(e.target.checked)}
                 />
-                Show SKU
-              </label>
-            </div>
+              </div>
+            </Card>
 
-            <div className="rounded-xl border border-slate-200 bg-white">
-              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700">
-                <span>Copies</span>
+            <Card>
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700">
+                <span>{t('labels.copies')}</span>
                 <span className="flex gap-1">
                   {[1, 5, 10].map((n) => (
                     <button
                       key={n}
+                      type="button"
                       onClick={() => setCopies(Object.fromEntries(labels.map((l) => [l.id, n])))}
-                      className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
-                      title={`${n} of each`}
+                      className={clsx(
+                        'rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50',
+                        focusRing,
+                      )}
+                      title={t('labels.eachTitle', { count: n })}
                     >
-                      all {n}
+                      {t('labels.all', { count: n })}
                     </button>
                   ))}
                 </span>
@@ -196,36 +206,41 @@ function Labels() {
                     <li key={l.id} className="flex items-center gap-2 px-4 py-2">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm text-slate-900">{l.name}</span>
-                        <span className="font-mono text-xs text-slate-500">{l.sku}</span>
+                        <span dir="ltr" className="font-mono text-xs text-slate-500">
+                          {l.sku}
+                        </span>
                       </span>
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        icon={Minus}
                         onClick={() => setCount(l.id, n - 1)}
-                        className="rounded p-1 text-slate-500 hover:bg-slate-100"
-                        aria-label={`Fewer labels for ${l.sku}`}
-                      >
-                        <Minus className="size-3.5" />
-                      </button>
+                        aria-label={t('labels.fewer', { sku: l.sku })}
+                      />
                       <input
                         value={n}
                         onChange={(e) =>
                           setCount(l.id, Number(e.target.value.replace(/\D/g, '')) || 0)
                         }
                         inputMode="numeric"
-                        aria-label={`Labels for ${l.sku}`}
-                        className={clsx(fieldClass, 'w-12 px-1 py-0.5 text-center tabular-nums')}
+                        aria-label={t('labels.count', { sku: l.sku })}
+                        className={clsx(
+                          'h-9 w-12 rounded-md border border-slate-300 px-1 text-center text-sm tabular-nums',
+                          focusRing,
+                        )}
                       />
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        icon={Plus}
                         onClick={() => setCount(l.id, n + 1)}
-                        className="rounded p-1 text-slate-500 hover:bg-slate-100"
-                        aria-label={`More labels for ${l.sku}`}
-                      >
-                        <Plus className="size-3.5" />
-                      </button>
+                        aria-label={t('labels.more', { sku: l.sku })}
+                      />
                     </li>
                   );
                 })}
               </ul>
-            </div>
+            </Card>
           </aside>
 
           {/* Preview = what is printed */}
@@ -249,14 +264,14 @@ function Labels() {
                 </div>
                 <div className="flex w-full items-baseline justify-between gap-1 leading-none">
                   {showSku ? (
-                    <span className="truncate font-mono text-[6pt] text-slate-600">{l.sku}</span>
+                    <span dir="ltr" className="truncate font-mono text-[6pt] text-slate-600">{l.sku}</span>
                   ) : (
                     <span />
                   )}
                   {showPrice && (
                     <span className={clsx('font-bold whitespace-nowrap tabular-nums', s.price)}>
-                      {formatMoney(l.price)}
-                      <span className="ml-0.5 text-[6pt] font-normal">/{l.unitCode}</span>
+                      {f.money(l.price)}
+                      <span className="ms-0.5 text-[6pt] font-normal">/{l.unitCode}</span>
                     </span>
                   )}
                 </div>
@@ -264,7 +279,7 @@ function Labels() {
             ))}
             {!sheet.length && (
               <p className="w-full py-10 text-center text-sm text-slate-500">
-                Every product is set to 0 copies.
+                {t('labels.zero')}
               </p>
             )}
           </div>

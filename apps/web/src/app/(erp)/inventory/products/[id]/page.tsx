@@ -1,27 +1,36 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import clsx from 'clsx';
-import { AlertTriangle, Loader2, Pencil, Power, PowerOff } from 'lucide-react';
+import { AlertTriangle, Pencil, Power, PowerOff } from 'lucide-react';
 import type { ProductDetail } from '@erp/shared';
+import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  ConfirmDialog,
+  PageHeader,
+  Spinner,
+  useToast,
+} from '@/components/ui';
+import { useFormat, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatDateTime, formatMoney, formatQty } from '@/lib/format';
-import {
-  Breadcrumbs,
-  ErrorBox,
-  StatusBadge,
-  btnPrimary,
-  btnSecondary,
-} from '@/components/products/ui';
+import { ActiveBadge, marginClass, useErrorText } from '@/components/products/ui';
 import { PackUnitsCard } from '@/components/products/pack-units-card';
 import { ProductImageCard } from '@/components/products/product-image-card';
 import { ProductHistoryCard } from '@/components/products/product-history-card';
 import { ProductPricesCard } from '@/components/products/product-prices-card';
 
 export default function ProductDetailPage() {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const toast = useToast();
+  const errorText = useErrorText();
   const { id } = useParams<{ id: string }>();
   const { can } = useAuth();
   const canWrite = can('inventory.product.write');
@@ -34,21 +43,21 @@ export default function ProductDetailPage() {
   useEffect(() => {
     api<ProductDetail>(`/inventory/products/${id}`)
       .then(setProduct)
-      .catch((e: Error) => setError(e.message));
-  }, [id]);
+      .catch((e) => setError(errorText(e)));
+  }, [id, errorText]);
 
   async function toggleActive() {
     if (!product) return;
     setBusy(true);
-    setError(null);
     try {
       const action = product.isActive ? 'deactivate' : 'activate';
       setProduct(
         await api<ProductDetail>(`/inventory/products/${id}/${action}`, { method: 'POST' }),
       );
       setConfirming(false);
+      toast.success(tc('toast.updated'));
     } catch (e) {
-      setError((e as Error).message);
+      toast.error(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -56,12 +65,16 @@ export default function ProductDetailPage() {
 
   if (!product) {
     return (
-      <div className="mx-auto max-w-5xl space-y-6">
-        <Breadcrumbs trail={[{ label: 'Products', href: '/inventory/products' }]} />
+      <div className="mx-auto max-w-6xl space-y-6">
+        <PageHeader
+          module="inventory"
+          breadcrumbs={[{ label: t('title'), href: '/inventory/products' }, { label: '…' }]}
+          title={error ? t('title') : '…'}
+        />
         {error ? (
-          <ErrorBox message={error} />
+          <Alert tone="error">{error}</Alert>
         ) : (
-          <Loader2 className="mx-auto size-6 animate-spin text-slate-400" />
+          <Spinner label={tc('labels.loading')} className="py-16" />
         )}
       </div>
     );
@@ -69,250 +82,303 @@ export default function ProductDetailPage() {
 
   const low =
     Number(product.minStock) > 0 && Number(product.stockOnHand) < Number(product.minStock);
+  const version = `${product.updatedAt}|${JSON.stringify(product.packUnits)}`;
+  const showCost = product.cost !== undefined;
+  const unit = product.baseUnit.code;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div>
-        <Breadcrumbs
-          trail={[{ label: 'Products', href: '/inventory/products' }, { label: product.name }]}
-        />
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-semibold text-slate-900">{product.name}</h1>
-              <StatusBadge active={product.isActive} />
-            </div>
-            <p className="mt-1 font-mono text-sm text-slate-500">
-              {product.sku}
-              {product.barcode && <span className="ml-3">· {product.barcode}</span>}
-            </p>
-          </div>
-          {canWrite && (
-            <div className="flex flex-wrap gap-2">
-              {confirming ? (
-                <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
-                  {product.isActive
-                    ? 'Hide this product from new orders?'
-                    : 'Make this product available again?'}
-                  <button
-                    onClick={toggleActive}
-                    disabled={busy}
-                    className="rounded bg-amber-600 px-2 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
-                  >
-                    {busy ? 'Saving…' : 'Yes'}
-                  </button>
-                  <button
-                    onClick={() => setConfirming(false)}
-                    className="rounded px-2 py-1 text-xs hover:bg-amber-100"
-                  >
-                    No
-                  </button>
-                </div>
-              ) : (
-                <button onClick={() => setConfirming(true)} className={btnSecondary}>
-                  {product.isActive ? (
-                    <>
-                      <PowerOff className="size-4" /> Deactivate
-                    </>
-                  ) : (
-                    <>
-                      <Power className="size-4" /> Activate
-                    </>
-                  )}
-                </button>
-              )}
-              <Link href={`/inventory/products/${id}/edit`} className={btnPrimary}>
-                <Pencil className="size-4" /> Edit
-              </Link>
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <PageHeader
+        module="inventory"
+        breadcrumbs={[{ label: t('title'), href: '/inventory/products' }, { label: product.name }]}
+        title={product.name}
+        status={<ActiveBadge active={product.isActive} />}
+        subtitle={
+          <span dir="ltr" className="font-mono">
+            {product.sku}
+            {product.barcode && ` · ${product.barcode}`}
+          </span>
+        }
+        actions={
+          canWrite && (
+            <>
+              <Button
+                variant="secondary"
+                icon={product.isActive ? PowerOff : Power}
+                onClick={() => setConfirming(true)}
+              >
+                {product.isActive ? t('actions.deactivate') : t('actions.activate')}
+              </Button>
+              <Button icon={Pencil} href={`/inventory/products/${id}/edit`}>
+                {tc('actions.edit')}
+              </Button>
+            </>
+          )
+        }
+      />
 
-      {error && <ErrorBox message={error} />}
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={toggleActive}
+        loading={busy}
+        title={product.isActive ? t('detail.deactivateTitle') : t('detail.activateTitle')}
+        message={product.isActive ? t('detail.deactivateBody') : t('detail.activateBody')}
+        confirmLabel={product.isActive ? t('actions.deactivate') : t('actions.activate')}
+      />
 
-      {!product.isActive && (
-        <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          This product is inactive: it is hidden from new sales and purchase orders but kept in
-          history.
-        </div>
-      )}
+      {!product.isActive && <Alert tone="info">{t('detail.inactiveNotice')}</Alert>}
 
       {/* Key figures */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Sale price" value={formatMoney(product.salePrice)} />
-        {product.averageCost !== undefined && (
-          <Stat label="Average cost" value={formatMoney(product.averageCost)} />
+        <Stat label={t('fields.salePrice')} value={f.money(product.salePrice)} />
+        <Stat
+          label={t('fields.onHand')}
+          value={`${f.qty(product.stockOnHand)} ${unit}`}
+          warn={low ? t('list.belowMin', { min: f.qty(product.minStock) }) : undefined}
+        />
+        <Stat
+          label={t('fields.minStock')}
+          value={Number(product.minStock) > 0 ? f.qty(product.minStock) : t('detail.off')}
+        />
+        {showCost && (
+          <Stat
+            label={t('fields.margin')}
+            value={product.marginPercent == null ? '—' : f.percent(product.marginPercent, true)}
+            valueClass={marginClass(product.marginPercent)}
+          />
         )}
-        <Stat
-          label="On hand"
-          value={`${formatQty(product.stockOnHand)} ${product.baseUnit.code}`}
-          warn={low ? `Below minimum (${formatQty(product.minStock)})` : undefined}
-        />
-        <Stat
-          label="Minimum stock"
-          value={Number(product.minStock) > 0 ? formatQty(product.minStock) : 'Off'}
-        />
       </div>
+
+      {showCost && (
+        <Card>
+          <CardHeader title={t('detail.costTitle')} description={t('detail.costHint')} />
+          <CardBody>
+            <dl className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+              <Figure label={t('fields.purchasePrice')} value={f.money(product.purchasePrice)} />
+              <Figure label={t('fields.averageCost')} value={f.money(product.averageCost)} />
+              <Figure label={t('fields.cost')} value={f.money(product.cost)} strong />
+              <Figure label={t('fields.profit')} value={f.money(product.profit)} />
+              <Figure
+                label={t('fields.margin')}
+                value={product.marginPercent == null ? '—' : f.percent(product.marginPercent, true)}
+                className={marginClass(product.marginPercent)}
+                strong
+              />
+            </dl>
+          </CardBody>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-1">
           <ProductImageCard product={product} canWrite={canWrite} onSaved={setProduct} />
 
-          {/* Details */}
-          <Card title="Details">
-            <dl className="space-y-3 text-sm">
-              <Row label="Category" value={product.category?.name} />
-              <Row
-                label="Base unit"
-                value={`${product.baseUnit.code} — ${product.baseUnit.name}`}
-              />
-              <Row
-                label="Tax rate"
-                value={
-                  product.taxRate
-                    ? `${product.taxRate.name} (${product.taxRate.rate}%)`
-                    : 'Company default'
-                }
-              />
-              <Row label="Description" value={product.description} />
-              <Row label="Created" value={formatDateTime(product.createdAt)} />
-              <Row label="Last updated" value={formatDateTime(product.updatedAt)} />
-            </dl>
+          <Card>
+            <CardHeader title={tc('actions.details')} />
+            <CardBody>
+              <dl className="space-y-3 text-sm">
+                <Row label={t('fields.category')} value={product.category?.name} />
+                <Row
+                  label={t('fields.baseUnit')}
+                  value={`${product.baseUnit.code} — ${product.baseUnit.name}`}
+                />
+                <Row
+                  label={t('fields.taxRate')}
+                  value={
+                    product.taxRate
+                      ? `${product.taxRate.name} (${f.percent(product.taxRate.rate, true)})`
+                      : t('form.companyDefault')
+                  }
+                />
+                <Row
+                  label={t('fields.preferredSupplier')}
+                  value={
+                    product.preferredSupplier
+                      ? `${product.preferredSupplier.code} — ${product.preferredSupplier.name}`
+                      : null
+                  }
+                />
+                <Row label={t('fields.description')} value={product.description} />
+                <Row label={tc('labels.createdAt')} value={f.dateTime(product.createdAt)} />
+                <Row label={tc('labels.updatedAt')} value={f.dateTime(product.updatedAt)} />
+              </dl>
+            </CardBody>
           </Card>
         </div>
 
         <div className="space-y-6 lg:col-span-2">
           <PackUnitsCard product={product} canWrite={canWrite} onSaved={setProduct} />
-          <ProductPricesCard
-            productId={product.id}
-            version={`${product.updatedAt}|${JSON.stringify(product.packUnits)}`}
-          />
+          <ProductPricesCard productId={product.id} version={version} />
 
-          {/* Stock by warehouse */}
-          <Card title="Stock by warehouse">
-            {product.stockByWarehouse.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                No stock yet. Stock arrives through goods receipts and adjustments.
-              </p>
-            ) : (
-              <table className="w-full text-sm">
-                <tbody className="divide-y divide-slate-100">
-                  {product.stockByWarehouse.map((s) => (
-                    <tr key={s.warehouse.id}>
-                      <td className="py-2">
-                        <span className="font-mono text-xs text-slate-500">{s.warehouse.code}</span>{' '}
-                        {s.warehouse.name}
-                      </td>
-                      <td className="py-2 text-right tabular-nums">
-                        {formatQty(s.quantity)} {product.baseUnit.code}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+          <Card>
+            <CardHeader title={t('detail.stockTitle')} />
+            <CardBody>
+              {product.stockByWarehouse.length === 0 ? (
+                <p className="text-sm text-slate-500">{t('detail.noStock')}</p>
+              ) : (
+                <table className="w-full text-sm">
+                  <caption className="sr-only">{t('detail.stockTitle')}</caption>
+                  <tbody className="divide-y divide-slate-100">
+                    {product.stockByWarehouse.map((s) => (
+                      <tr key={s.warehouse.id}>
+                        <td className="py-2 text-start">
+                          <span dir="ltr" className="font-mono text-xs text-slate-500">
+                            {s.warehouse.code}
+                          </span>{' '}
+                          {s.warehouse.name}
+                        </td>
+                        <td className="py-2 text-end tabular-nums">
+                          {f.qty(s.quantity)} {unit}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </CardBody>
           </Card>
 
-          {/* Recent movements */}
           {product.recentMoves && (
-            <Card title="Recent stock movements">
-              {product.recentMoves.length === 0 ? (
-                <p className="text-sm text-slate-500">No movements yet.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="text-left text-xs text-slate-500 uppercase">
-                      <tr>
-                        <th className="py-2 pr-3 font-medium">Date</th>
-                        <th className="py-2 pr-3 font-medium">Type</th>
-                        <th className="py-2 pr-3 font-medium">Warehouse</th>
-                        <th className="py-2 pr-3 font-medium">Reference</th>
-                        <th className="py-2 text-right font-medium">Qty</th>
-                        {product.averageCost !== undefined && (
-                          <th className="py-2 pl-3 text-right font-medium">Unit cost</th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {product.recentMoves.map((m) => (
-                        <tr key={m.id}>
-                          <td className="py-2 pr-3 whitespace-nowrap text-slate-600">
-                            {formatDateTime(m.createdAt)}
-                          </td>
-                          <td className="py-2 pr-3">{m.type.replaceAll('_', ' ').toLowerCase()}</td>
-                          <td className="py-2 pr-3 font-mono text-xs">{m.warehouse.code}</td>
-                          <td className="py-2 pr-3 text-slate-600">
-                            {m.reference ?? m.reason ?? '—'}
-                          </td>
-                          <td
-                            className={clsx(
-                              'py-2 text-right tabular-nums',
-                              Number(m.quantity) < 0 ? 'text-red-600' : 'text-emerald-700',
-                            )}
-                          >
-                            {Number(m.quantity) > 0 ? '+' : ''}
-                            {formatQty(m.quantity)}
-                          </td>
-                          {product.averageCost !== undefined && (
-                            <td className="py-2 pl-3 text-right tabular-nums">
-                              {formatMoney(m.unitCost)}
-                            </td>
+            <Card>
+              <CardHeader title={t('detail.movesTitle')} />
+              <CardBody>
+                {product.recentMoves.length === 0 ? (
+                  <p className="text-sm text-slate-500">{t('detail.noMoves')}</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="text-xs text-slate-500">
+                        <tr>
+                          <th scope="col" className="py-2 pe-3 text-start font-medium">
+                            {tc('labels.date')}
+                          </th>
+                          <th scope="col" className="py-2 pe-3 text-start font-medium">
+                            {t('detail.moveType')}
+                          </th>
+                          <th scope="col" className="py-2 pe-3 text-start font-medium">
+                            {t('detail.warehouse')}
+                          </th>
+                          <th scope="col" className="py-2 pe-3 text-start font-medium">
+                            {tc('labels.reference')}
+                          </th>
+                          <th scope="col" className="py-2 text-end font-medium">
+                            {tc('labels.quantity')}
+                          </th>
+                          {showCost && (
+                            <th scope="col" className="py-2 ps-3 text-end font-medium">
+                              {t('detail.unitCost')}
+                            </th>
                           )}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {product.recentMoves.map((m) => (
+                          <tr key={m.id}>
+                            <td className="py-2 pe-3 whitespace-nowrap text-slate-600">
+                              {f.dateTime(m.createdAt)}
+                            </td>
+                            <td className="py-2 pe-3">
+                              {t.raw(
+                                `moveTypes.${m.type}`,
+                                undefined,
+                                m.type.replaceAll('_', ' ').toLowerCase(),
+                              )}
+                            </td>
+                            <td dir="ltr" className="py-2 pe-3 text-start font-mono text-xs">
+                              {m.warehouse.code}
+                            </td>
+                            <td className="py-2 pe-3 text-slate-600">
+                              {m.reference ?? m.reason ?? '—'}
+                            </td>
+                            <td
+                              className={clsx(
+                                'py-2 text-end tabular-nums',
+                                Number(m.quantity) < 0 ? 'text-red-700' : 'text-emerald-700',
+                              )}
+                            >
+                              <span dir="ltr">
+                                {Number(m.quantity) > 0 ? '+' : ''}
+                                {f.qty(m.quantity)}
+                              </span>
+                            </td>
+                            {showCost && (
+                              <td className="py-2 ps-3 text-end tabular-nums">
+                                {f.money(m.unitCost)}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardBody>
             </Card>
           )}
 
-          <ProductHistoryCard
-            productId={product.id}
-            version={`${product.updatedAt}|${JSON.stringify(product.packUnits)}`}
-          />
+          <ProductHistoryCard productId={product.id} version={version} />
         </div>
       </div>
     </div>
   );
 }
 
-function Stat({ label, value, warn }: { label: string; value: string; warn?: string }) {
+function Stat({
+  label,
+  value,
+  warn,
+  valueClass,
+}: {
+  label: string;
+  value: string;
+  warn?: string;
+  valueClass?: string;
+}) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <Card className="p-4">
       <p className="text-sm text-slate-500">{label}</p>
       <p
         className={clsx(
           'mt-1 text-xl font-semibold tabular-nums',
-          warn ? 'text-amber-600' : 'text-slate-900',
+          warn ? 'text-amber-800' : (valueClass ?? 'text-slate-900'),
         )}
       >
         {value}
       </p>
       {warn && (
-        <p className="mt-1 flex items-center gap-1 text-xs text-amber-600">
-          <AlertTriangle className="size-3" /> {warn}
+        <p className="mt-1 flex items-center gap-1 text-xs text-amber-800">
+          <AlertTriangle aria-hidden className="size-3" /> {warn}
         </p>
       )}
-    </div>
+    </Card>
   );
 }
 
-function Card({
-  title,
+function Figure({
+  label,
+  value,
+  strong,
   className,
-  children,
 }: {
-  title: string;
+  label: string;
+  value: string;
+  strong?: boolean;
   className?: string;
-  children: React.ReactNode;
 }) {
   return (
-    <section className={clsx('rounded-xl border border-slate-200 bg-white p-5', className)}>
-      <h2 className="mb-3 text-sm font-semibold text-slate-900">{title}</h2>
-      {children}
-    </section>
+    <div>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd
+        className={clsx(
+          'mt-0.5 tabular-nums',
+          strong ? 'text-base font-semibold' : 'text-slate-900',
+          className ?? 'text-slate-900',
+        )}
+      >
+        {value}
+      </dd>
+    </div>
   );
 }
 
