@@ -5,130 +5,124 @@
  * (e.g. /sales/orders). To build a screen, create its own route file,
  * e.g. src/app/(erp)/sales/orders/page.tsx; Next.js then uses it instead of this one.
  */
-import Link from 'next/link';
 import { notFound, usePathname } from 'next/navigation';
-import clsx from 'clsx';
-import { ChevronRight, Construction, Download, Lock, Plus, Search, Upload } from 'lucide-react';
+import { Construction, Download, Lock, Plus, Search, Upload } from 'lucide-react';
 import { findNavItem } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
-import { ITEM_ICONS, MODULE_COLORS } from '@/components/icons';
+import { useT } from '@/i18n/provider';
+import { ITEM_ICONS } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader, type BreadcrumbItem } from '@/components/ui/page-header';
+
+const API_DOCS_URL = process.env.NEXT_PUBLIC_API_DOCS_URL ?? 'http://localhost:4000/api/docs';
 
 export default function ModulePlaceholderPage() {
   const pathname = usePathname();
   const { can } = useAuth();
+  const tc = useT('common');
+  const tn = useT('nav');
   const match = findNavItem(pathname);
   if (!match) notFound();
 
   const { module, item } = match;
-  const color = MODULE_COLORS[module.key];
-  const Icon = ITEM_ICONS[item.key];
   const isSubPage = pathname !== item.href;
+  const itemLabel = tn.raw(`items.${item.key}.label`, undefined, item.label);
+  const moduleLabel = tn.raw(`modules.${module.key}.label`, undefined, module.label);
+  const permission = (
+    <code dir="ltr" className="rounded bg-slate-100 px-1 text-xs">
+      {item.permission}
+    </code>
+  );
 
   if (!can(item.permission)) {
     return (
-      <div className="mx-auto mt-16 max-w-md rounded-xl border border-slate-200 bg-white p-8 text-center">
-        <Lock className="mx-auto size-8 text-slate-400" />
-        <h1 className="mt-3 text-lg font-semibold text-slate-900">Access denied</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          You need the <code className="rounded bg-slate-100 px-1">{item.permission}</code>{' '}
-          permission to open {item.label}. Ask an administrator.
-        </p>
-        <Link
-          href="/dashboard"
-          className="mt-5 inline-block text-sm font-medium text-blue-600 hover:underline"
-        >
-          Back to dashboard
-        </Link>
-      </div>
+      <Card className="mx-auto mt-16 max-w-md">
+        <EmptyState
+          icon={Lock}
+          title={<span className="text-lg">{tc('access.deniedTitle')}</span>}
+          description={tc('access.deniedBody', { permission: item.permission, page: itemLabel })}
+          action={
+            <Button href="/dashboard" variant="secondary">
+              {tc('access.backToDashboard')}
+            </Button>
+          }
+        />
+      </Card>
     );
   }
 
-  const disabledBtn =
-    'inline-flex cursor-not-allowed items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-400';
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: itemLabel, href: isSubPage ? item.href : undefined },
+    ...(isSubPage ? [{ label: pathname.slice(item.href.length + 1), ltr: true }] : []),
+  ];
+  const notBuilt = tc('placeholder.notBuilt');
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <nav className="flex items-center gap-1 text-xs text-slate-500">
-          <Link href="/dashboard" className="hover:text-slate-700">
-            Home
-          </Link>
-          <ChevronRight className="size-3" />
-          <span className={color.text}>{module.label}</span>
-          <ChevronRight className="size-3" />
-          <Link href={item.href} className="hover:text-slate-700">
-            {item.label}
-          </Link>
-          {isSubPage && (
-            <>
-              <ChevronRight className="size-3" />
-              <span>{pathname.slice(item.href.length + 1)}</span>
-            </>
-          )}
-        </nav>
+    <div className="mx-auto max-w-screen-2xl space-y-6">
+      <PageHeader
+        module={module.key}
+        title={itemLabel}
+        subtitle={tn.raw(`items.${item.key}.description`, undefined, item.description)}
+        breadcrumbs={breadcrumbs}
+        actions={
+          <>
+            <Button variant="secondary" icon={Upload} disabled title={notBuilt}>
+              {tc('actions.import')}
+            </Button>
+            <Button variant="secondary" icon={Download} disabled title={notBuilt}>
+              {tc('actions.export')}
+            </Button>
+            <Button icon={Plus} disabled title={notBuilt}>
+              {tc('actions.new')}
+            </Button>
+          </>
+        }
+      />
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className={clsx('grid size-10 place-items-center rounded-lg', color.soft)}>
-              {Icon && <Icon className={clsx('size-5', color.text)} />}
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-slate-900">{item.label}</h1>
-              <p className="text-sm text-slate-500">{item.description}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button disabled className={disabledBtn} title="Not built yet">
-              <Upload className="size-4" /> Import
-            </button>
-            <button disabled className={disabledBtn} title="Not built yet">
-              <Download className="size-4" /> Export
-            </button>
-            <button
-              disabled
-              title="Not built yet"
-              className={clsx(
-                'inline-flex cursor-not-allowed items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-white opacity-50',
-                color.bg,
-              )}
-            >
-              <Plus className="size-4" /> New
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white">
-        <div className="flex items-center gap-3 border-b border-slate-200 p-3">
-          <div className="relative max-w-xs flex-1">
-            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+      <Card>
+        <div className="flex items-center gap-3 border-b border-slate-200 p-4">
+          <div className="relative w-full md:max-w-xs">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+            />
             <input
+              type="search"
               disabled
-              placeholder={`Search ${item.label.toLowerCase()}…`}
-              className="w-full rounded-md border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-9 text-sm"
+              aria-label={tc('actions.search')}
+              placeholder={tc('placeholder.search', { name: itemLabel.toLocaleLowerCase() })}
+              className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 ps-9 pe-3 text-sm placeholder:text-slate-500 pointer-fine:h-10"
             />
           </div>
         </div>
-        <div className="flex flex-col items-center px-6 py-16 text-center">
-          <div className="grid size-12 place-items-center rounded-full bg-amber-50">
-            <Construction className="size-6 text-amber-500" />
-          </div>
-          <h2 className="mt-4 font-semibold text-slate-900">This screen is not built yet</h2>
-          <p className="mt-1 max-w-md text-sm text-slate-500">
-            It is part of the {module.label} module. The route, menu entry and permission (
-            <code className="rounded bg-slate-100 px-1 text-xs">{item.permission}</code>) are ready;
-            the API endpoints are listed in the API docs.
-          </p>
-          <a
-            href="http://localhost:4000/api/docs"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-4 text-sm font-medium text-blue-600 hover:underline"
-          >
-            Open API docs (Swagger)
-          </a>
-        </div>
-      </div>
+        <EmptyState
+          icon={ITEM_ICONS[item.key] ?? Construction}
+          module={module.key}
+          title={tc('placeholder.title')}
+          description={
+            <>
+              {tc('placeholder.body', { module: moduleLabel, permission: '\u0000' })
+                .split('\u0000')
+                .flatMap((part, i) => (i === 0 ? [part] : [permission, part]))
+                .map((node, i) => (
+                  <span key={i}>{node}</span>
+                ))}
+            </>
+          }
+          action={
+            <a
+              href={API_DOCS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {tc('placeholder.apiDocs')}
+            </a>
+          }
+        />
+      </Card>
     </div>
   );
 }
