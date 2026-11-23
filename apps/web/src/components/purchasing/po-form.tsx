@@ -300,7 +300,7 @@ export function PoForm({ initial }: { initial?: PoDetail }) {
         </Card>
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+          <Card className="lg:col-span-3">
             <CardHeader title={t('orders.sections.lines')} />
             <CardBody className="space-y-4">
               <ProductPicker onPick={addProduct} />
@@ -342,7 +342,7 @@ export function PoForm({ initial }: { initial?: PoDetail }) {
                                   aria-label={`${t('orders.lines.unit')} ${i + 1}`}
                                   value={l.unitId}
                                   onChange={(e) => changeUnit(l, e.target.value)}
-                                  className="w-28"
+                                  className="w-36"
                                 >
                                   {l.units.map((u) => (
                                     <option key={u.id} value={u.id}>
@@ -410,7 +410,7 @@ export function PoForm({ initial }: { initial?: PoDetail }) {
             </CardBody>
           </Card>
 
-          <Card className="self-start">
+          <Card className="self-start lg:col-start-3">
             <CardHeader title={t('orders.sections.totals')} />
             <CardBody>
               <dl className="space-y-2 text-sm">

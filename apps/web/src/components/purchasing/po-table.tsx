@@ -32,7 +32,7 @@ export function PoTable({
       header: t('orders.fields.number'),
       cell: (o) => (
         <Link href={`/purchasing/orders/${o.id}`} onClick={(e) => e.stopPropagation()} className={linkClass}>
-          <span dir="ltr">{o.number}</span>
+          <span dir="ltr" className="whitespace-nowrap">{o.number}</span>
         </Link>
       ),
     },

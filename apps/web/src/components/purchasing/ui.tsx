@@ -54,7 +54,8 @@ export function todayIso(): string {
 
 /** Same rounding as the server (half up, 2 decimals), for the on-screen estimate only. */
 export function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
+  // toPrecision absorbs binary noise: 9.405 * 100 = 940.4999999999999 -> 940.5 -> 941.
+  return Math.round(Number((n * 100).toPrecision(12))) / 100;
 }
 
 export const linkClass =
