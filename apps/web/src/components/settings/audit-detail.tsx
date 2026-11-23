@@ -130,7 +130,7 @@ export function AuditDetailModal({ item, onClose }: { item: AuditLogItem; onClos
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full text-sm">
-            <caption className="sr-only">{t('audit.raw')}</caption>
+            <caption className="sr-only">{t('audit.details')}</caption>
             <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
               <tr>
                 <th scope="col" className="h-10 px-3 text-start">{t('audit.field')}</th>
