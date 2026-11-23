@@ -1,15 +1,41 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  /* System fonts only (no download); Arabic glyphs come from Segoe UI / Noto Sans Arabic / Geeza Pro / Tahoma. */
+  --font-sans:
+    'Segoe UI', system-ui, -apple-system, 'Noto Sans', 'Noto Sans Arabic', 'Geeza Pro', Tahoma,
+    Arial, sans-serif;
 
-  /* Module accent colours — same as the architecture document */
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-danger: #dc2626;
+  --color-danger-hover: #b91c1c;
+  --color-focus: #2563eb;
+  --color-focus-dark: #38bdf8;
+
+  /* Module accents: base = bars, dots, /10 backgrounds; -strong = text on white; -dark = on slate-900. */
   --color-mod-dashboard: #db2777;
+  --color-mod-dashboard-strong: #be185d;
+  --color-mod-dashboard-dark: #f472b6;
   --color-mod-inventory: #059669;
+  --color-mod-inventory-strong: #047857;
+  --color-mod-inventory-dark: #34d399;
   --color-mod-purchasing: #d97706;
+  --color-mod-purchasing-strong: #b45309;
+  --color-mod-purchasing-dark: #fbbf24;
   --color-mod-sales: #2563eb;
+  --color-mod-sales-strong: #1d4ed8;
+  --color-mod-sales-dark: #60a5fa;
   --color-mod-invoicing: #7c3aed;
+  --color-mod-invoicing-strong: #6d28d9;
+  --color-mod-invoicing-dark: #a78bfa;
   --color-mod-admin: #475569;
+  --color-mod-admin-strong: #334155;
+  --color-mod-admin-dark: #94a3b8;
+}
+
+:root:lang(ar) {
+  --font-sans: 'Segoe UI', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, system-ui, sans-serif;
 }
 
 html,
@@ -18,5 +44,9 @@ body {
 }
 
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply bg-slate-50 font-sans text-slate-700 antialiased;
+}
+
+body:lang(ar) {
+  line-height: 1.7;
 }

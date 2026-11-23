@@ -2,11 +2,19 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { ApiRequestError } from '@/lib/api';
+import { useT } from '@/i18n/provider';
+import { APP_VERSION } from '@/lib/version';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/field';
+import { LanguageSwitcher } from '@/components/ui/language-switcher';
 
 function LoginForm() {
   const { status, login } = useAuth();
+  const t = useT('auth');
   const router = useRouter();
   const next = useSearchParams().get('next') || '/dashboard';
   const [email, setEmail] = useState('');
@@ -25,7 +33,13 @@ function LoginForm() {
     try {
       await login(email, password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      if (err instanceof ApiRequestError && (err.status === 401 || err.status === 400)) {
+        setError(t('invalidCredentials'));
+      } else if (err instanceof ApiRequestError) {
+        setError(t('common:errors.generic'));
+      } else {
+        setError(t('common:errors.network'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -33,78 +47,69 @@ function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-700">
-          Email
-        </label>
-        <input
-          id="email"
+      <Field label={t('email')}>
+        <Input
           type="email"
+          dir="ltr"
           autoComplete="username"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          className="text-start"
         />
-      </div>
-      <div>
-        <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-700">
-          Password
-        </label>
-        <input
-          id="password"
+      </Field>
+      <Field label={t('password')}>
+        <Input
           type="password"
+          dir="ltr"
           autoComplete="current-password"
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          className="text-start"
         />
-      </div>
-      {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-      >
-        {submitting ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
-        Sign in
-      </button>
+      </Field>
+      {error && <Alert tone="error">{error}</Alert>}
+      <Button type="submit" loading={submitting} icon={LogIn} iconClassName="rtl:rotate-180" className="w-full">
+        {submitting ? t('submitting') : t('submit')}
+      </Button>
     </form>
   );
 }
 
 export default function LoginPage() {
+  const t = useT('auth');
+  const tc = useT('common');
+
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
+    <div className="grid min-h-dvh lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-slate-900 p-10 text-white lg:flex">
-        <div className="flex items-center gap-2">
-          <div className="grid size-9 place-items-center rounded-lg bg-blue-600 font-bold">E</div>
-          <span className="text-xl font-semibold">ERP</span>
+        <div className="flex items-center gap-3">
+          <div className="grid size-9 place-items-center rounded-lg bg-linear-to-br from-blue-500 to-violet-600 font-bold">
+            E
+          </div>
+          <span className="text-xl font-semibold">{tc('appName')}</span>
         </div>
         <div>
-          <h1 className="text-3xl font-semibold">Run the whole trading cycle in one place.</h1>
-          <p className="mt-3 max-w-md text-slate-400">
-            Purchasing, inventory, sales and invoicing — with access controlled per module and role.
-          </p>
+          <p className="text-3xl font-semibold">{t('heroTitle')}</p>
+          <p className="mt-3 max-w-md text-slate-400">{t('heroText')}</p>
         </div>
-        <p className="text-sm text-slate-500">v0.1.0</p>
+        <p className="text-sm text-slate-400" dir="ltr">
+          v{APP_VERSION}
+        </p>
       </div>
 
-      <div className="flex items-center justify-center p-6">
-        <div className="w-full max-w-sm">
-          <h2 className="text-2xl font-semibold text-slate-900">Sign in</h2>
-          <p className="mt-1 mb-6 text-sm text-slate-500">
-            Use the account your administrator gave you.
-          </p>
+      <div className="relative flex items-center justify-center p-6">
+        <div className="absolute end-4 top-4">
+          <LanguageSwitcher compact />
+        </div>
+        <main className="w-full max-w-sm">
+          <h1 className="text-2xl font-semibold text-slate-900">{t('title')}</h1>
+          <p className="mt-1 mb-6 text-sm text-slate-500">{t('subtitle')}</p>
           <Suspense>
             <LoginForm />
           </Suspense>
-        </div>
+        </main>
       </div>
     </div>
   );
