@@ -26,6 +26,11 @@ export const PERMISSION_DEFINITIONS = [
     module: 'dashboard',
     description: 'View the dashboard and key figures',
   },
+  {
+    code: 'dashboard.reports.view',
+    module: 'dashboard',
+    description: 'View sales, stock and profit reports and export them',
+  },
 
   // Inventory
   {

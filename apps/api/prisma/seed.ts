@@ -104,8 +104,13 @@ async function seedReferenceData() {
   await prisma.warehouse.upsert({
     where: { code: 'MAIN' },
     update: {},
-    create: { code: 'MAIN', name: 'Main warehouse' },
+    create: { code: 'MAIN', name: 'Main warehouse', isDefault: true },
   });
+
+  // Exactly one default warehouse: if none is flagged yet, flag MAIN.
+  if ((await prisma.warehouse.count({ where: { isDefault: true } })) === 0) {
+    await prisma.warehouse.update({ where: { code: 'MAIN' }, data: { isDefault: true } });
+  }
 
   const year = new Date().getFullYear();
   for (const [docType, prefix] of Object.entries(SEQUENCE_PREFIXES) as [DocumentType, string][]) {
