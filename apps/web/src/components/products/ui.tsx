@@ -1,68 +1,52 @@
 'use client';
 
-import Link from 'next/link';
-import clsx from 'clsx';
-import { ChevronRight } from 'lucide-react';
+import { useCallback } from 'react';
+import { StatusBadge } from '@/components/ui';
+import { useT } from '@/i18n';
+import { ApiRequestError } from '@/lib/api';
 
 /** Small building blocks shared by the product screens. */
 
-export function Breadcrumbs({ trail }: { trail: { label: string; href?: string }[] }) {
-  return (
-    <nav className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
-      <Link href="/dashboard" className="hover:text-slate-700">
-        Home
-      </Link>
-      <ChevronRight className="size-3" />
-      <span className="text-mod-inventory">Inventory</span>
-      {trail.map((t) => (
-        <span key={t.label} className="flex items-center gap-1">
-          <ChevronRight className="size-3" />
-          {t.href ? (
-            <Link href={t.href} className="hover:text-slate-700">
-              {t.label}
-            </Link>
-          ) : (
-            <span className="max-w-[16rem] truncate">{t.label}</span>
-          )}
-        </span>
-      ))}
-    </nav>
+/** Active / inactive badge (text from common.status). */
+export function ActiveBadge({ active }: { active: boolean }) {
+  return <StatusBadge status={active ? 'active' : 'inactive'} />;
+}
+
+/**
+ * Turns an API error into a message in the current language. Validation (400)
+ * details come from the server and stay as sent (they name the field or the line).
+ */
+export function useErrorText() {
+  const tc = useT('common');
+  const t = useT('products');
+  return useCallback(
+    (e: unknown): string => {
+      if (e instanceof ApiRequestError) {
+        if (e.status === 401) return tc('errors.unauthorized');
+        if (e.status === 403) return tc('errors.forbidden');
+        if (e.status === 404) return tc('errors.notFound');
+        if (e.status === 409) return t('errors.duplicate');
+        if (e.status === 413) return t('errors.tooLarge');
+        if (e.status >= 500) return tc('errors.generic');
+        return e.message || tc('errors.validation');
+      }
+      if (e instanceof TypeError) return tc('errors.network');
+      return tc('errors.generic');
+    },
+    [t, tc],
   );
 }
 
-export function StatusBadge({ active }: { active: boolean }) {
-  return (
-    <span
-      className={clsx(
-        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
-        active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500',
-      )}
-    >
-      <span className={clsx('size-1.5 rounded-full', active ? 'bg-emerald-500' : 'bg-slate-400')} />
-      {active ? 'Active' : 'Inactive'}
-    </span>
-  );
+/** Decimal written with a comma or a dot ("12,5" → "12.5"), trimmed. */
+export function normaliseDecimal(value: string): string {
+  return value.trim().replace(',', '.');
 }
 
-export function ErrorBox({ message }: { message: string }) {
-  return (
-    <div
-      role="alert"
-      className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-    >
-      {message}
-    </div>
-  );
+/** Margin colour: red below 0, amber below 10 %, green otherwise. */
+export function marginClass(margin: string | null | undefined): string {
+  if (margin == null) return 'text-slate-500';
+  const n = Number(margin);
+  if (n < 0) return 'text-red-700';
+  if (n < 10) return 'text-amber-800';
+  return 'text-emerald-700';
 }
-
-export const btnPrimary =
-  'inline-flex items-center gap-2 rounded-md bg-mod-inventory px-3 py-2 text-sm font-medium text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50';
-
-export const btnSecondary =
-  'inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
-
-/** Field styling without a width, for inline controls such as filter dropdowns. */
-export const fieldClass =
-  'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-mod-inventory focus:ring-2 focus:ring-mod-inventory/20 disabled:bg-slate-50 disabled:text-slate-500';
-
-export const inputClass = `w-full ${fieldClass}`;

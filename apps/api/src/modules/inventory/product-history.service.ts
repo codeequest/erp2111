@@ -1,23 +1,27 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { HistoryEntry } from '@erp/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RequestUser } from '../../common/types/request-user';
+import { COST_FIELDS } from './products.service';
 
 const MAX_ENTRIES = 100;
 
 /** Fields whose values are ids: shown with the name they point to. */
-const REFERENCE_FIELDS = new Set(['categoryId', 'baseUnitId', 'taxRateId']);
+const REFERENCE_FIELDS = new Set(['categoryId', 'baseUnitId', 'taxRateId', 'preferredSupplierId']);
 
 type Json = Record<string, unknown> | null;
 
 /**
  * Change history of a product, built from the audit log.
- * Average cost is never audited, so nothing here needs inventory.cost.view.
+ * The purchase price is audited: it is left out for users without inventory.cost.view
+ * (entries that only changed it are left out entirely).
  */
 @Injectable()
 export class ProductHistoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async history(productId: string): Promise<HistoryEntry[]> {
+  async history(productId: string, user: RequestUser): Promise<HistoryEntry[]> {
+    const canSeeCost = user.permissions.has('inventory.cost.view');
     const exists = await this.prisma.product.count({ where: { id: productId } });
     if (!exists) throw new NotFoundException('Product not found');
 
@@ -30,16 +34,25 @@ export class ProductHistoryService {
 
     const names = await this.referenceNames(logs.map((l) => [l.before, l.after]).flat() as Json[]);
 
-    return logs.map((l) => ({
-      id: l.id.toString(),
-      action: l.action,
-      user: l.user?.fullName ?? null,
-      createdAt: l.createdAt.toISOString(),
-      changes: diff(l.before as Json, l.after as Json, names),
-    }));
+    return logs.flatMap((l) => {
+      let changes = diff(l.before as Json, l.after as Json, names);
+      if (!canSeeCost) {
+        changes = changes.filter((c) => !COST_FIELDS.has(c.field));
+        if (!changes.length) return [];
+      }
+      return [
+        {
+          id: l.id.toString(),
+          action: l.action,
+          user: l.user?.fullName ?? null,
+          createdAt: l.createdAt.toISOString(),
+          changes,
+        },
+      ];
+    });
   }
 
-  /** Resolves every category / unit / tax id mentioned in the logs, in three queries. */
+  /** Resolves every category / unit / tax / supplier id mentioned in the logs, in four queries. */
   private async referenceNames(snapshots: Json[]): Promise<Map<string, string>> {
     const ids = new Set<string>();
     for (const snap of snapshots) {
@@ -52,7 +65,7 @@ export class ProductHistoryService {
     }
     if (!ids.size) return new Map();
     const list = [...ids];
-    const [categories, units, taxes] = await this.prisma.$transaction([
+    const [categories, units, taxes, suppliers] = await this.prisma.$transaction([
       this.prisma.category.findMany({
         where: { id: { in: list } },
         select: { id: true, name: true },
@@ -62,11 +75,16 @@ export class ProductHistoryService {
         where: { id: { in: list } },
         select: { id: true, name: true },
       }),
+      this.prisma.supplier.findMany({
+        where: { id: { in: list } },
+        select: { id: true, name: true },
+      }),
     ]);
     return new Map<string, string>([
       ...categories.map((c) => [c.id, c.name] as [string, string]),
       ...units.map((u) => [u.id, u.code] as [string, string]),
       ...taxes.map((t) => [t.id, t.name] as [string, string]),
+      ...suppliers.map((x) => [x.id, x.name] as [string, string]),
     ]);
   }
 }

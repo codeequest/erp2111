@@ -1,50 +1,65 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Settings2,
-  Tags,
-  ChevronLeft,
-  ChevronRight,
   Download,
+  FileSpreadsheet,
+  FileText,
   ImageIcon,
-  Loader2,
   Package,
+  Percent,
   Plus,
   Search,
+  Settings2,
+  SlidersHorizontal,
+  Tags,
   Upload,
 } from 'lucide-react';
 import type {
   BarcodeMatch,
   Paginated,
+  ProductExportFormat,
   ProductListItem,
   ProductLookups,
   ProductSortField,
   ProductStatusFilter,
 } from '@erp/shared';
+import {
+  Alert,
+  Button,
+  Card,
+  DataTable,
+  EmptyState,
+  Field,
+  Input,
+  Menu,
+  MenuItem,
+  PageHeader,
+  Pagination,
+  Select,
+  buttonClasses,
+  useToast,
+  type DataTableColumn,
+} from '@/components/ui';
+import { useFormat, useT } from '@/i18n';
 import { ApiRequestError, api, apiDownload } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatMoney, formatQty } from '@/lib/format';
-import {
-  Breadcrumbs,
-  ErrorBox,
-  StatusBadge,
-  btnPrimary,
-  btnSecondary,
-  fieldClass,
-  inputClass,
-} from '@/components/products/ui';
 import { BulkBar } from '@/components/products/bulk-bar';
+import { BulkPriceDialog } from '@/components/products/bulk-price-dialog';
+import { ActiveBadge, marginClass, useErrorText } from '@/components/products/ui';
 
-const PAGE_SIZE = 25;
+const SORTABLE: ProductSortField[] = ['sku', 'name', 'salePrice'];
 
 export default function ProductsPage() {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const toast = useToast();
+  const errorText = useErrorText();
   const { can } = useAuth();
   const router = useRouter();
   const canWrite = can('inventory.product.write');
@@ -57,12 +72,14 @@ export default function ProductsPage() {
   const [sort, setSort] = useState<ProductSortField>('name');
   const [order, setOrder] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [lowStock, setLowStock] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [reloadKey, setReloadKey] = useState(0);
-  const [flash, setFlash] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<ProductExportFormat | null>(null);
+  const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
+  const [bulkPriceIds, setBulkPriceIds] = useState<string[]>([]);
 
   const [data, setData] = useState<Paginated<ProductListItem> | null>(null);
   const [lookups, setLookups] = useState<ProductLookups | null>(null);
@@ -76,11 +93,11 @@ export default function ProductsPage() {
 
   // Debounce typing so we don't query on every keystroke.
   useEffect(() => {
-    const t = setTimeout(() => {
+    const id = setTimeout(() => {
       setSearch(searchInput.trim());
       setPage(1);
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(id);
   }, [searchInput]);
 
   useEffect(() => {
@@ -90,19 +107,19 @@ export default function ProductsPage() {
   }, []);
 
   /** The current filters as query parameters (shared by the list and the export). */
-  function filterParams() {
+  const filterParams = useMemo(() => {
     const params = new URLSearchParams({ status, sort, order });
     if (search) params.set('search', search);
     if (categoryId) params.set('categoryId', categoryId);
     if (lowStock) params.set('lowStock', 'true');
     return params;
-  }
+  }, [status, sort, order, search, categoryId, lowStock]);
 
   useEffect(() => {
     let cancelled = false;
-    const params = filterParams();
+    const params = new URLSearchParams(filterParams);
     params.set('page', String(page));
-    params.set('pageSize', String(PAGE_SIZE));
+    params.set('pageSize', String(pageSize));
 
     setLoading(true);
     api<Paginated<ProductListItem>>(`/inventory/products?${params}`)
@@ -113,22 +130,24 @@ export default function ProductsPage() {
         // Selection is per page: forget rows that are no longer shown.
         setSelected((prev) => new Set(res.items.filter((i) => prev.has(i.id)).map((i) => i.id)));
       })
-      .catch((e: Error) => !cancelled && setError(e.message))
+      .catch((e) => !cancelled && setError(errorText(e)))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [search, categoryId, status, sort, order, page, lowStock, reloadKey]);
+  }, [filterParams, page, pageSize, reloadKey, errorText]);
 
-  async function exportCsv() {
-    setExporting(true);
-    setNotice(null);
+  async function exportFile(format: ProductExportFormat) {
+    setExporting(format);
     try {
-      await apiDownload(`/inventory/products/export?${filterParams()}`, 'products.csv');
+      const params = new URLSearchParams(filterParams);
+      params.set('format', format);
+      await apiDownload(`/inventory/products/export?${params}`, `products.${format}`);
+      toast.success(tc('toast.exported'));
     } catch (e) {
-      setNotice((e as Error).message);
+      toast.error(t('list.exportFailed'), errorText(e));
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -145,7 +164,6 @@ export default function ProductsPage() {
   async function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key !== 'Enter') return;
     const code = searchInput.trim();
-    setNotice(null);
     if (!/^[0-9A-Za-z-]{4,64}$/.test(code)) return;
     try {
       const match = await api<BarcodeMatch>(
@@ -153,369 +171,404 @@ export default function ProductsPage() {
       );
       router.push(`/inventory/products/${match.product.id}`);
     } catch (err) {
-      if (!(err instanceof ApiRequestError && err.status === 404))
-        setNotice((err as Error).message);
+      if (!(err instanceof ApiRequestError && err.status === 404)) toast.error(errorText(err));
     }
   }
 
-  function toggleSort(field: ProductSortField) {
-    if (sort === field) setOrder(order === 'asc' ? 'desc' : 'asc');
-    else {
-      setSort(field);
-      setOrder('asc');
-    }
+  function resetFilters() {
+    setSearchInput('');
+    setSearch('');
+    setCategoryId('');
+    setStatus('active');
+    setLowStock(false);
     setPage(1);
   }
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const filtered = Boolean(search || categoryId || status !== 'active' || lowStock);
+  function openBulkPrice(ids: string[]) {
+    setBulkPriceIds(ids);
+    setBulkPriceOpen(true);
+  }
 
-  return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <Breadcrumbs trail={[{ label: 'Products' }]} />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="grid size-10 place-items-center rounded-lg bg-mod-inventory/10">
-              <Package className="size-5 text-mod-inventory" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-slate-900">Products</h1>
-              <p className="text-sm text-slate-500">
-                {data ? `${data.total} product${data.total === 1 ? '' : 's'}` : 'Product catalogue'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={exportCsv} disabled={exporting} className={btnSecondary}>
-              {exporting ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Download className="size-4" />
-              )}
-              Export
-            </button>
-            {canWrite && (
-              <Link href="/inventory/products/import" className={btnSecondary}>
-                <Upload className="size-4" /> Import
-              </Link>
+  const filtered = Boolean(search || categoryId || status !== 'active' || lowStock);
+  const rows = data?.items ?? [];
+  const allChecked = rows.length > 0 && rows.every((i) => selected.has(i.id));
+
+  const columns: DataTableColumn<ProductListItem>[] = [
+    ...(canWrite
+      ? [
+          {
+            key: 'select',
+            width: '3rem',
+            header: (
+              <input
+                type="checkbox"
+                aria-label={tc('table.selectAll')}
+                checked={allChecked}
+                onChange={(e) =>
+                  setSelected(e.target.checked ? new Set(rows.map((i) => i.id)) : new Set())
+                }
+                className="size-4 accent-primary"
+              />
+            ),
+            cell: (p: ProductListItem) => (
+              <input
+                type="checkbox"
+                aria-label={t('list.selectProduct', { name: p.name })}
+                checked={selected.has(p.id)}
+                onClick={(e) => e.stopPropagation()}
+                onChange={() => toggleRow(p.id)}
+                className="size-4 accent-primary"
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: 'sku',
+      header: t('fields.sku'),
+      sortable: true,
+      cell: (p) => (
+        <span dir="ltr" className="font-mono text-xs text-slate-600">
+          {p.sku}
+        </span>
+      ),
+    },
+    {
+      key: 'name',
+      header: t('fields.name'),
+      sortable: true,
+      cell: (p) => (
+        <div className="flex items-center gap-3">
+          <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-slate-100">
+            {p.imageUrl ? (
+              <img src={p.imageUrl} alt="" loading="lazy" className="size-full object-cover" />
+            ) : (
+              <ImageIcon aria-hidden className="size-4 text-slate-300" />
             )}
-            <Link href="/inventory/products/price-lists" className={btnSecondary}>
-              <Tags className="size-4" /> Price lists
+          </div>
+          <div className="min-w-0">
+            <Link
+              href={`/inventory/products/${p.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className="rounded font-medium text-slate-900 hover:text-mod-inventory-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {p.name}
             </Link>
-            <Link href="/inventory/products/setup" className={btnSecondary}>
-              <Settings2 className="size-4" /> Catalogue setup
-            </Link>
-            {canWrite && (
-              <Link href="/inventory/products/new" className={btnPrimary}>
-                <Plus className="size-4" /> New product
-              </Link>
+            {p.barcode && (
+              <div dir="ltr" className="text-start text-xs text-slate-500">
+                {p.barcode}
+              </div>
             )}
           </div>
         </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white">
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-3">
-          <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
-            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={onSearchKey}
-              placeholder="Search, or scan a barcode and press Enter…"
-              aria-label="Search products"
-              className={clsx(inputClass, 'py-1.5 pl-9')}
-            />
-          </div>
-          <select
-            value={categoryId}
-            onChange={(e) => {
-              setCategoryId(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter by category"
-            className={clsx(fieldClass, 'py-1.5')}
+      ),
+    },
+    {
+      key: 'category',
+      header: t('fields.category'),
+      className: 'hidden md:table-cell',
+      cell: (p) => p.category?.name ?? '—',
+    },
+    {
+      key: 'unit',
+      header: t('fields.unit'),
+      className: 'hidden lg:table-cell',
+      cell: (p) => <span dir="ltr">{p.baseUnit.code}</span>,
+    },
+    {
+      key: 'salePrice',
+      header: t('fields.salePrice'),
+      sortable: true,
+      align: 'end',
+      cell: (p) => f.money(p.salePrice),
+    },
+    ...(canSeeCost
+      ? ([
+          {
+            key: 'cost',
+            header: t('fields.cost'),
+            align: 'end',
+            className: 'hidden md:table-cell',
+            cell: (p) => <span className="text-slate-600">{f.money(p.cost)}</span>,
+          },
+          {
+            key: 'profit',
+            header: t('fields.profit'),
+            align: 'end',
+            className: 'hidden xl:table-cell',
+            cell: (p) => <span className="text-slate-600">{f.money(p.profit)}</span>,
+          },
+          {
+            key: 'margin',
+            header: t('fields.margin'),
+            align: 'end',
+            cell: (p) => (
+              <span className={clsx('font-medium', marginClass(p.marginPercent))}>
+                {p.marginPercent == null ? '—' : f.percent(p.marginPercent, true)}
+              </span>
+            ),
+          },
+        ] satisfies DataTableColumn<ProductListItem>[])
+      : []),
+    {
+      key: 'onHand',
+      header: t('fields.onHand'),
+      align: 'end',
+      cell: (p) => {
+        const low = Number(p.minStock) > 0 && Number(p.stockOnHand) < Number(p.minStock);
+        return (
+          <span
+            className={low ? 'font-medium text-amber-800' : undefined}
+            title={low ? t('list.belowMin', { min: f.qty(p.minStock) }) : undefined}
           >
-            <option value="">All categories</option>
-            {lookups?.categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {'  '.repeat(c.depth)}
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <div className="inline-flex rounded-md border border-slate-200 p-0.5 text-sm">
-            {(['active', 'inactive', 'all'] as const).map((s) => (
-              <button
-                key={s}
-                onClick={() => {
-                  setStatus(s);
-                  setPage(1);
-                }}
-                className={clsx(
-                  'rounded px-3 py-1 capitalize transition',
-                  status === s ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
-                )}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+            {low && <AlertTriangle aria-hidden className="me-1 inline size-3.5 align-[-2px]" />}
+            {f.qty(p.stockOnHand)}
+            {low && <span className="sr-only"> ({t('list.belowMin', { min: f.qty(p.minStock) })})</span>}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: tc('labels.status'),
+      className: 'hidden sm:table-cell',
+      cell: (p) => <ActiveBadge active={p.isActive} />,
+    },
+  ];
+
+  return (
+    <div className="mx-auto max-w-screen-2xl space-y-6">
+      <PageHeader
+        module="inventory"
+        breadcrumbs={[{ label: t('title') }]}
+        title={t('title')}
+        subtitle={data ? t('list.count', { count: data.total }) : t('list.subtitle')}
+        actions={
+          <>
+            <Menu
+              label={tc('actions.export')}
+              buttonClassName={buttonClasses('secondary', 'md')}
+              buttonContent={
+                <>
+                  <Download aria-hidden className="size-4" />
+                  {exporting ? tc('labels.loading') : tc('actions.export')}
+                </>
+              }
+            >
+              <MenuItem icon={FileSpreadsheet} onSelect={() => exportFile('xlsx')}>
+                {t('list.exportXlsx')}
+              </MenuItem>
+              <MenuItem icon={FileText} onSelect={() => exportFile('csv')}>
+                {t('list.exportCsv')}
+              </MenuItem>
+            </Menu>
+            {canWrite && (
+              <Button variant="secondary" icon={Upload} href="/inventory/products/import">
+                {tc('actions.import')}
+              </Button>
+            )}
+            <Menu
+              label={tc('actions.more')}
+              buttonClassName={buttonClasses('secondary', 'md')}
+              buttonContent={
+                <>
+                  <Settings2 aria-hidden className="size-4" />
+                  {tc('actions.more')}
+                </>
+              }
+            >
+              {canWrite && (
+                <MenuItem icon={Percent} onSelect={() => openBulkPrice([])}>
+                  {t('bulkPrice.title')}
+                </MenuItem>
+              )}
+              <MenuItem icon={Tags} href="/inventory/products/price-lists">
+                {t('priceLists.title')}
+              </MenuItem>
+              <MenuItem icon={Settings2} href="/inventory/products/setup">
+                {t('setup.title')}
+              </MenuItem>
+            </Menu>
+            {canWrite && (
+              <Button icon={Plus} href="/inventory/products/new">
+                {t('new')}
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <Card>
+        <div className="flex items-center justify-between gap-3 p-4 md:hidden">
+          <Button
+            variant="secondary"
+            icon={SlidersHorizontal}
+            aria-expanded={filtersOpen}
+            aria-controls="product-filters"
+            onClick={() => setFiltersOpen((o) => !o)}
+          >
+            {filtersOpen ? tc('actions.hideFilters') : tc('actions.showFilters')}
+          </Button>
+        </div>
+        <div
+          id="product-filters"
+          className={clsx(
+            'flex-col gap-3 p-4 md:flex md:flex-row md:flex-wrap md:items-end',
+            filtersOpen ? 'flex' : 'hidden',
+          )}
+        >
+          <Field label={tc('actions.search')} className="w-full md:max-w-xs">
+            <div className="relative">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+              />
+              <Input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={onSearchKey}
+                placeholder={t('list.searchPlaceholder')}
+                className="ps-9"
+              />
+            </div>
+          </Field>
+          <Field label={t('fields.category')} className="w-full md:w-56">
+            <Select
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">{t('list.allCategories')}</option>
+              {lookups?.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {'  '.repeat(c.depth)}
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={tc('labels.status')} className="w-full md:w-40">
+            <Select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as ProductStatusFilter);
+                setPage(1);
+              }}
+            >
+              <option value="active">{tc('status.active')}</option>
+              <option value="inactive">{tc('status.inactive')}</option>
+              <option value="all">{tc('labels.all')}</option>
+            </Select>
+          </Field>
           <button
+            type="button"
             onClick={() => {
               setLowStock(!lowStock);
               setPage(1);
             }}
             aria-pressed={lowStock}
             className={clsx(
-              'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition',
+              'inline-flex h-11 items-center gap-1.5 rounded-lg border px-3 text-sm transition pointer-fine:h-10',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
               lowStock
                 ? 'border-amber-300 bg-amber-50 text-amber-800'
-                : 'border-slate-200 text-slate-600 hover:bg-slate-50',
+                : 'border-slate-300 text-slate-700 hover:bg-slate-50',
             )}
           >
-            <AlertTriangle className="size-4" /> Low stock
+            <AlertTriangle aria-hidden className="size-4" /> {tc('labels.lowStock')}
           </button>
-          {loading && <Loader2 className="size-4 animate-spin text-slate-400" />}
+          {filtered && (
+            <Button variant="ghost" onClick={resetFilters}>
+              {tc('actions.reset')}
+            </Button>
+          )}
         </div>
+      </Card>
 
+      {error && <Alert tone="error">{error}</Alert>}
+
+      <Card className="overflow-hidden">
         {canWrite && selected.size > 0 && (
           <BulkBar
             ids={[...selected]}
             categories={lookups?.categories ?? []}
             onClear={() => setSelected(new Set())}
+            onChangePrice={() => openBulkPrice([...selected])}
             onDone={(msg) => {
-              setFlash(msg);
+              toast.success(msg);
               setSelected(new Set());
               setReloadKey((k) => k + 1);
-              setTimeout(() => setFlash(null), 5000);
             }}
           />
         )}
-        {flash && (
-          <div
-            className="border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800"
-            role="status"
-          >
-            {flash}
-          </div>
-        )}
-
-        {notice && (
-          <div className="p-3">
-            <ErrorBox message={notice} />
-          </div>
-        )}
-        {error && (
-          <div className="p-3">
-            <ErrorBox message={error} />
-          </div>
-        )}
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
-              <tr>
-                {canWrite && (
-                  <th className="w-10 pl-4">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all on this page"
-                      checked={!!data?.items.length && data.items.every((i) => selected.has(i.id))}
-                      onChange={(e) =>
-                        setSelected(
-                          e.target.checked ? new Set(data?.items.map((i) => i.id)) : new Set(),
-                        )
-                      }
-                    />
-                  </th>
-                )}
-                <SortTh field="sku" label="SKU" sort={sort} order={order} onSort={toggleSort} />
-                <SortTh field="name" label="Name" sort={sort} order={order} onSort={toggleSort} />
-                <th className="px-4 py-2.5">Category</th>
-                <th className="px-4 py-2.5">Unit</th>
-                <SortTh
-                  field="salePrice"
-                  label="Sale price"
-                  sort={sort}
-                  order={order}
-                  onSort={toggleSort}
-                  align="right"
-                />
-                {canSeeCost && <th className="px-4 py-2.5 text-right">Avg. cost</th>}
-                <th className="px-4 py-2.5 text-right">On hand</th>
-                <th className="px-4 py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data?.items.map((p) => {
-                const low = Number(p.minStock) > 0 && Number(p.stockOnHand) < Number(p.minStock);
-                return (
-                  <tr
-                    key={p.id}
-                    onClick={() => router.push(`/inventory/products/${p.id}`)}
-                    className={clsx(
-                      'cursor-pointer transition hover:bg-slate-50',
-                      selected.has(p.id) && 'bg-mod-inventory/5',
-                    )}
-                  >
-                    {canWrite && (
-                      <td className="pl-4" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${p.name}`}
-                          checked={selected.has(p.id)}
-                          onChange={() => toggleRow(p.id)}
-                        />
-                      </td>
-                    )}
-                    <td className="px-4 py-2.5 font-mono text-xs text-slate-600">{p.sku}</td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-3">
-                        <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-slate-100">
-                          {p.imageUrl ? (
-                            <img
-                              src={p.imageUrl}
-                              alt=""
-                              loading="lazy"
-                              className="size-full object-cover"
-                            />
-                          ) : (
-                            <ImageIcon className="size-4 text-slate-300" />
-                          )}
-                        </div>
-                        <div>
-                          <Link
-                            href={`/inventory/products/${p.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="font-medium text-slate-900 hover:text-mod-inventory"
-                          >
-                            {p.name}
-                          </Link>
-                          {p.barcode && <div className="text-xs text-slate-400">{p.barcode}</div>}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-600">{p.category?.name ?? '—'}</td>
-                    <td className="px-4 py-2.5 text-slate-600">{p.baseUnit.code}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
-                      {formatMoney(p.salePrice)}
-                    </td>
-                    {canSeeCost && (
-                      <td className="px-4 py-2.5 text-right text-slate-600 tabular-nums">
-                        {formatMoney(p.averageCost)}
-                      </td>
-                    )}
-                    <td
-                      className={clsx(
-                        'px-4 py-2.5 text-right tabular-nums',
-                        low ? 'font-medium text-amber-600' : 'text-slate-700',
-                      )}
-                      title={low ? `Below minimum stock (${formatQty(p.minStock)})` : undefined}
-                    >
-                      {formatQty(p.stockOnHand)}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <StatusBadge active={p.isActive} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {data && data.items.length === 0 && (
-            <div className="flex flex-col items-center px-6 py-16 text-center">
-              <div className="grid size-12 place-items-center rounded-full bg-mod-inventory/10">
-                <Package className="size-6 text-mod-inventory" />
-              </div>
-              <h2 className="mt-4 font-semibold text-slate-900">
-                {filtered ? 'No products match your filters' : 'No products yet'}
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                {filtered
-                  ? 'Try another search or clear the filters.'
-                  : 'Create your first product to start building the catalogue.'}
-              </p>
-              {!filtered && canWrite && (
-                <Link href="/inventory/products/new" className={clsx(btnPrimary, 'mt-4')}>
-                  <Plus className="size-4" /> New product
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Paging */}
+        <DataTable
+          caption={t('title')}
+          columns={columns}
+          rows={rows}
+          rowKey={(p) => p.id}
+          loading={loading && !data}
+          sort={{ key: sort, dir: order }}
+          onSortChange={(s) => {
+            if (!SORTABLE.includes(s.key as ProductSortField)) return;
+            setSort(s.key as ProductSortField);
+            setOrder(s.dir);
+            setPage(1);
+          }}
+          onRowClick={(p) => router.push(`/inventory/products/${p.id}`)}
+          empty={
+            <EmptyState
+              module="inventory"
+              icon={Package}
+              title={filtered ? tc('table.emptyFiltered') : t('list.emptyTitle')}
+              description={filtered ? t('list.emptyFilteredHint') : t('list.emptyHint')}
+              action={
+                filtered ? (
+                  <Button variant="secondary" onClick={resetFilters}>
+                    {tc('actions.reset')}
+                  </Button>
+                ) : (
+                  canWrite && (
+                    <Button icon={Plus} href="/inventory/products/new">
+                      {t('new')}
+                    </Button>
+                  )
+                )
+              }
+            />
+          }
+        />
         {data && data.total > 0 && (
-          <div className="flex items-center justify-between border-t border-slate-200 px-4 py-2.5 text-sm text-slate-600">
-            <span>
-              {(data.page - 1) * data.pageSize + 1}–
-              {Math.min(data.page * data.pageSize, data.total)} of {data.total}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPage(page - 1)}
-                disabled={page <= 1}
-                aria-label="Previous page"
-                className="rounded p-1.5 hover:bg-slate-100 disabled:opacity-40"
-              >
-                <ChevronLeft className="size-4" />
-              </button>
-              <span className="px-2">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                onClick={() => setPage(page + 1)}
-                disabled={page >= totalPages}
-                aria-label="Next page"
-                className="rounded p-1.5 hover:bg-slate-100 disabled:opacity-40"
-              >
-                <ChevronRight className="size-4" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={data.total}
+            onPageChange={setPage}
+            onPageSizeChange={(s) => {
+              setPageSize(s);
+              setPage(1);
+            }}
+          />
         )}
-      </div>
-    </div>
-  );
-}
+      </Card>
 
-function SortTh({
-  field,
-  label,
-  sort,
-  order,
-  onSort,
-  align,
-}: {
-  field: ProductSortField;
-  label: string;
-  sort: ProductSortField;
-  order: 'asc' | 'desc';
-  onSort: (f: ProductSortField) => void;
-  align?: 'right';
-}) {
-  const active = sort === field;
-  const Arrow = order === 'asc' ? ArrowUp : ArrowDown;
-  return (
-    <th
-      className={clsx('px-4 py-2.5', align === 'right' && 'text-right')}
-      aria-sort={active ? (order === 'asc' ? 'ascending' : 'descending') : 'none'}
-    >
-      <button
-        onClick={() => onSort(field)}
-        className={clsx(
-          'inline-flex items-center gap-1 uppercase hover:text-slate-800',
-          active && 'text-slate-800',
-        )}
-      >
-        {label}
-        {active && <Arrow className="size-3" />}
-      </button>
-    </th>
+      {canWrite && (
+        <BulkPriceDialog
+          open={bulkPriceOpen}
+          onClose={() => setBulkPriceOpen(false)}
+          categories={lookups?.categories ?? []}
+          selectedIds={bulkPriceIds}
+          canSeeCost={canSeeCost}
+          onDone={(res) => {
+            setBulkPriceOpen(false);
+            toast.success(t('bulkPrice.done', { count: res.updated }));
+            setSelected(new Set());
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
+    </div>
   );
 }

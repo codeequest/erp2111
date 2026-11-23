@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -21,6 +22,7 @@ import { audit } from '../../common/audit';
 import { CatalogService } from './catalog.service';
 import { SetPackUnitsDto } from './dto/catalog.dto';
 import { CreateProductDto, ListProductsQueryDto, UpdateProductDto } from './dto/product.dto';
+import { computeMargin } from './product-margin';
 
 const PACK_UNIT_INCLUDE = {
   unit: { select: { id: true, code: true, name: true } },
@@ -39,6 +41,12 @@ type ProductWithRefs = Prisma.ProductGetPayload<{ include: typeof LIST_INCLUDE }
 
 const RECENT_MOVES = 20;
 
+/**
+ * Audited fields that only inventory.cost.view may see (the history hides them).
+ * The computed average cost is never audited.
+ */
+export const COST_FIELDS = new Set(['purchasePrice', 'averageCost']);
+
 /** Fields stored in the audit log (never the computed average cost). */
 const AUDITED_FIELDS = [
   'sku',
@@ -50,6 +58,8 @@ const AUDITED_FIELDS = [
   'taxRateId',
   'salePrice',
   'minStock',
+  'purchasePrice',
+  'preferredSupplierId',
   'isActive',
 ] as const;
 
@@ -130,6 +140,7 @@ export class ProductsService {
           orderBy: { warehouse: { code: 'asc' } },
         },
         units: { include: PACK_UNIT_INCLUDE, orderBy: { factor: 'asc' } },
+        preferredSupplier: { select: { id: true, code: true, name: true } },
       },
     });
     if (!product) throw new NotFoundException('Product not found');
@@ -143,6 +154,7 @@ export class ProductsService {
     const detail: ProductDetail = {
       ...toListItem(product, total, canSeeCost),
       description: product.description,
+      preferredSupplier: product.preferredSupplier,
       taxRate: product.taxRate
         ? {
             id: product.taxRate.id,
@@ -347,6 +359,7 @@ export class ProductsService {
   }
 
   async create(dto: CreateProductDto, user: RequestUser): Promise<ProductDetail> {
+    assertCanWriteCost(dto, user);
     await this.assertUnique(dto.sku, dto.barcode ?? null);
     await this.assertReferencesExist(dto);
 
@@ -362,6 +375,8 @@ export class ProductsService {
           taxRateId: dto.taxRateId ?? null,
           salePrice: dto.salePrice,
           minStock: dto.minStock ?? '0',
+          purchasePrice: dto.purchasePrice ?? '0',
+          preferredSupplierId: dto.preferredSupplierId ?? null,
         },
       });
       await tx.auditLog.create({
@@ -380,10 +395,19 @@ export class ProductsService {
   }
 
   async update(id: string, dto: UpdateProductDto, user: RequestUser): Promise<ProductDetail> {
+    assertCanWriteCost(dto, user);
     const existing = await this.getOrThrow(id);
 
     // Required columns cannot be cleared; null means "not sent" for them.
-    for (const field of ['sku', 'name', 'baseUnitId', 'salePrice', 'minStock'] as const) {
+    const required = [
+      'sku',
+      'name',
+      'baseUnitId',
+      'salePrice',
+      'minStock',
+      'purchasePrice',
+    ] as const;
+    for (const field of required) {
       if (dto[field] === null) throw new BadRequestException(`${field} cannot be empty`);
     }
 
@@ -397,6 +421,8 @@ export class ProductsService {
     if (dto.taxRateId !== undefined) data.taxRateId = dto.taxRateId;
     if (dto.salePrice !== undefined) data.salePrice = dto.salePrice;
     if (dto.minStock !== undefined) data.minStock = dto.minStock;
+    if (dto.purchasePrice !== undefined) data.purchasePrice = dto.purchasePrice;
+    if (dto.preferredSupplierId !== undefined) data.preferredSupplierId = dto.preferredSupplierId;
 
     if (dto.baseUnitId !== undefined && dto.baseUnitId !== existing.baseUnitId) {
       // Stock is stored in the base unit; changing it would silently rescale every quantity.
@@ -534,6 +560,12 @@ export class ProductsService {
       const found = await this.prisma.taxRate.findUnique({ where: { id: dto.taxRateId } });
       if (!found) throw new BadRequestException('Tax rate not found');
     }
+    if (dto.preferredSupplierId) {
+      const found = await this.prisma.supplier.findUnique({
+        where: { id: dto.preferredSupplierId },
+      });
+      if (!found) throw new BadRequestException('Supplier not found');
+    }
   }
 
   /** Runs a write transaction; turns a race on a unique index into a 409. */
@@ -568,8 +600,33 @@ export function toListItem(
     imageUrl: productImageUrl(p.imageFile),
     isActive: p.isActive,
   };
-  if (canSeeCost) item.averageCost = p.averageCost.toString();
+  if (canSeeCost) Object.assign(item, costFields(p));
   return item;
+}
+
+/** averageCost, purchasePrice, cost, profit, marginPercent: only for inventory.cost.view. */
+export function costFields(p: {
+  salePrice: Prisma.Decimal;
+  averageCost: Prisma.Decimal;
+  purchasePrice: Prisma.Decimal;
+}): Required<
+  Pick<ProductListItem, 'averageCost' | 'purchasePrice' | 'cost' | 'profit' | 'marginPercent'>
+> {
+  const m = computeMargin(p.salePrice, p.averageCost, p.purchasePrice);
+  return {
+    averageCost: p.averageCost.toString(),
+    purchasePrice: p.purchasePrice.toString(),
+    cost: m.cost.toString(),
+    profit: m.profit.toString(),
+    marginPercent: m.marginPercent?.toFixed(2) ?? null,
+  };
+}
+
+/** Setting the purchase price reveals and changes cost data: it needs inventory.cost.view. */
+function assertCanWriteCost(dto: UpdateProductDto, user: RequestUser) {
+  if (dto.purchasePrice !== undefined && !user.permissions.has('inventory.cost.view')) {
+    throw new ForbiddenException('Setting the purchase price requires inventory.cost.view');
+  }
 }
 
 function auditSnapshot(
