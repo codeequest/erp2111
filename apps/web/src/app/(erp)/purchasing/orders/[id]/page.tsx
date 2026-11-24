@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Ban, CheckCircle2, FileDown, Pencil } from 'lucide-react';
+import { Ban, CheckCircle2, FileDown, PackageCheck, Pencil, ReceiptText } from 'lucide-react';
 import type { PoDetail, PoLine } from '@erp/shared';
 import {
   Alert,
@@ -23,9 +23,11 @@ import { api, apiDownload } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { TotalRow } from '@/components/purchasing/po-form';
 import { linkClass, PoStatusBadge, usePurchasingError } from '@/components/purchasing/ui';
+import { ThreeWayCard } from '@/components/receiving/three-way-card';
 
 export default function PurchaseOrderPage() {
   const t = useT('purchasing');
+  const tr = useT('receiving');
   const tc = useT('common');
   const f = useFormat();
   const { locale } = useLocale();
@@ -36,6 +38,8 @@ export default function PurchaseOrderPage() {
   const canWrite = can('purchasing.order.write');
   const canConfirm = can('purchasing.order.confirm');
   const canSeeSupplier = can('purchasing.supplier.read');
+  const canReceive = can('purchasing.receipt.create');
+  const canBill = can('invoicing.bill.write');
 
   const [po, setPo] = useState<PoDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +197,16 @@ export default function PurchaseOrderPage() {
                 {t('orders.actions.cancel')}
               </Button>
             )}
+            {canBill && (po.status === 'PARTIALLY_RECEIVED' || po.status === 'RECEIVED') && (
+              <Button variant="secondary" icon={ReceiptText} href={`/invoicing/bills/new?purchaseOrderId=${po.id}`}>
+                {tr('po.createBill')}
+              </Button>
+            )}
+            {canReceive && (po.status === 'CONFIRMED' || po.status === 'PARTIALLY_RECEIVED') && (
+              <Button icon={PackageCheck} href={`/purchasing/receipts/new?purchaseOrderId=${po.id}`}>
+                {tr('po.receive')}
+              </Button>
+            )}
             {canConfirm && po.canConfirm && (
               <Button icon={CheckCircle2} onClick={() => setDialog('confirm')}>
                 {t('orders.actions.confirm')}
@@ -213,6 +227,9 @@ export default function PurchaseOrderPage() {
             <CardHeader title={t('orders.sections.lines')} />
             <DataTable caption={t('orders.sections.lines')} columns={columns} rows={po.lines} rowKey={(l) => l.id} />
           </Card>
+          {po.status !== 'DRAFT' && po.status !== 'CANCELLED' && (
+            <ThreeWayCard purchaseOrderId={po.id} reloadKey={po.updatedAt} />
+          )}
           <Card>
             <CardHeader title={t('orders.receipts')} />
             <CardBody>
@@ -222,9 +239,9 @@ export default function PurchaseOrderPage() {
                 <ul className="space-y-2 text-sm">
                   {po.receipts.map((r) => (
                     <li key={r.id} className="flex flex-wrap justify-between gap-2">
-                      <span dir="ltr" className="font-medium">
-                        {r.number}
-                      </span>
+                      <Link href={`/purchasing/receipts/${r.id}`} className={linkClass}>
+                        <span dir="ltr">{r.number}</span>
+                      </Link>
                       <span className="text-slate-500">
                         {f.dateTime(r.receivedAt)} · <span dir="ltr">{r.warehouse.code}</span>
                       </span>
