@@ -263,7 +263,10 @@ export interface InvoiceableOrder {
   status: string;
   customer: InvoiceCustomerOption;
   orderDate: string;
+  /** Order document discount; the invoice takes it as a percentage of `subtotal` (an amount is converted) */
   discountType: InvoiceDiscountType | null;
   discountValue: string;
+  /** Order subtotal after line discounts */
+  subtotal: string;
   lines: InvoiceableOrderLine[];
 }

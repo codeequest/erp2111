@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { Ban, CheckCircle2, FileDown, Pencil } from 'lucide-react';
+import { Ban, CheckCircle2, FileDown, Pencil, Receipt } from 'lucide-react';
 import type { SalesConfirmError, SalesOrderDetail } from '@erp/shared';
 import {
   Alert,
@@ -28,6 +28,7 @@ type Mode = 'quotation' | 'order';
 
 export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
   const t = useT('sales');
+  const ti = useT('invoicing');
   const tc = useT('common');
   const f = useFormat();
   const { locale } = useLocale();
@@ -154,6 +155,11 @@ export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
             {order.can.cancel && (
               <Button variant="secondary" icon={Ban} onClick={() => setDialog('cancel')}>
                 {isQuotation ? t('detail.cancelQuotation') : t('detail.cancelOrder')}
+              </Button>
+            )}
+            {order.confirmedAt && order.status !== 'CANCELLED' && can('invoicing.invoice.write') && (
+              <Button variant="secondary" icon={Receipt} href={`/invoicing/invoices/new?salesOrderId=${order.id}`}>
+                {ti('invoices.invoiceOrder')}
               </Button>
             )}
             {order.can.edit && (

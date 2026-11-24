@@ -359,6 +359,7 @@ export class InvoiceService {
       orderDate: dateOnly(order.orderDate)!,
       discountType: order.discountType,
       discountValue: order.discountValue.toString(),
+      subtotal: order.subtotal.toFixed(2),
       lines: order.lines.map((l) => {
         const u = used.get(l.id);
         const invoiced = toLineUnits(u?.invoicedBase ?? ZERO, l.unitFactor);
