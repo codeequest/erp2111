@@ -10,7 +10,7 @@
 /**
  *  - GET /summary                                   DashboardSummary            [dashboard.summary.view]
  *        Each figure is present only with the permission of its module, otherwise the key is absent:
- *          salesToday, salesMonth, receivables      invoicing.invoice.read
+ *          salesToday, salesMonth, salesPrevMonthToDate, salesByDay, receivables   invoicing.invoice.read
  *          payables                                 invoicing.bill.read
  *          lowStock                                 inventory.stock.read
  *  - GET /low-stock                                 LowStockSummary (products module type) [dashboard.summary.view]
@@ -92,6 +92,8 @@ export interface DashboardSummary {
   salesMonth?: string;
   /** Sales of the previous month over the same number of days (for a variation) */
   salesPrevMonthToDate?: string;
+  /** Daily net sales of the current month (1st → today, zero-filled), for the dashboard chart */
+  salesByDay?: ReportSalesPoint[];
   receivables?: { amount: string; count: number };
   payables?: { amount: string; count: number };
   /** Count + the 5 most recent alerts */

@@ -195,6 +195,7 @@ export class DashboardService {
       out.salesToday = netSales(month.filter((d) => d.issueDate === today)).toFixed(2);
       out.salesMonth = netSales(month).toFixed(2);
       out.salesPrevMonthToDate = netSales(prevDocs).toFixed(2);
+      out.salesByDay = salesSeries(month, { from: monthStart(today), to: today }, 'day').points;
       out.receivables = outstanding(groups, ['CUSTOMER_INVOICE'], ['CUSTOMER_CREDIT_NOTE']);
     }
     if (can('invoicing.bill.read')) {

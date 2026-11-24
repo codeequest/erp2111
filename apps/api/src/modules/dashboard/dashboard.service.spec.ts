@@ -99,6 +99,8 @@ describe('DashboardService — cost masking and permissions', () => {
     const sales = await service.summary(userWith('dashboard.summary.view', 'invoicing.invoice.read'));
     expect(sales.salesToday).toBe('100.00');
     expect(sales.salesMonth).toBe('150.00');
+    expect(sales.salesByDay).toHaveLength(24);
+    expect(sales.salesByDay?.[23]).toEqual({ period: '2026-11-24', revenue: '100.00', invoiceCount: 1 });
     expect(sales.receivables).toEqual({ amount: '150.00', count: 2 });
     expect(sales).not.toHaveProperty('payables');
     expect(sales).not.toHaveProperty('lowStock');
