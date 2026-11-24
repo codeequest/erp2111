@@ -14,11 +14,11 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 | T5 Moteur de stock | feature/inventory-stock-engine | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
 | T6 Fournisseurs et BC | feature/purchasing-orders | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
 | T8 Clients, devis, commandes | feature/sales-orders | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
-| T7 Réceptions et factures fournisseurs | feature/purchasing-receipts-bills | dev-backend + dev-frontend | T5, T6 | en cours |
-| T10 Factures clients et avoirs | feature/invoicing-invoices | dev-backend + dev-frontend | T8 | en cours |
-| T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | à faire |
-| T11 Paiements, relevés, balance âgée | feature/invoicing-payments | dev-backend + dev-frontend | T7, T10 | à faire |
-| T12 Tableau de bord et rapports | feature/dashboard-reports | dev-backend + dev-frontend | T10 | à faire |
+| T7 Réceptions et factures fournisseurs | feature/purchasing-receipts-bills | dev-backend + dev-frontend | T5, T6 | fait (fusionné) |
+| T10 Factures clients et avoirs | feature/invoicing-invoices | dev-backend + dev-frontend | T8 | fait (fusionné) |
+| T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | en cours |
+| T11 Paiements, relevés, balance âgée | feature/invoicing-payments | dev-backend + dev-frontend | T7, T10 | en cours |
+| T12 Tableau de bord et rapports | feature/dashboard-reports | dev-backend + dev-frontend | T10 | en cours |
 | QA par vague | – | qa | chaque vague | à faire |
 | Run Docker + captures | – | team leader / qa | tout | à faire |
 
