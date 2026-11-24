@@ -4,10 +4,12 @@ import { BillsController } from './bills.controller';
 import { PaymentsController } from './payments.controller';
 import { InvoicingService } from './invoicing.service';
 import { BillsService } from './bills.service';
+import { InvoiceService } from './invoices.service';
 
 @Module({
   controllers: [InvoicesController, BillsController, PaymentsController],
-  providers: [InvoicingService, BillsService],
-  exports: [InvoicingService],
+  providers: [InvoicingService, BillsService, InvoiceService],
+  /** InvoiceService.createCreditNote is used by sales returns (T9). */
+  exports: [InvoicingService, InvoiceService, BillsService],
 })
 export class InvoicingModule {}
