@@ -1,44 +1,62 @@
-import { Controller, Get, Post, Patch, Param, ParseUUIDPipe } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { notImplemented } from '../../common/not-implemented';
-import { PurchasingService } from './purchasing.service';
+import { RequestUser } from '../../common/types/request-user';
+import { CreateSupplierDto, ListSuppliersQueryDto, UpdateSupplierDto } from './dto/purchasing.dto';
+import { SuppliersService } from './suppliers.service';
 
-/**
- * SKELETON — every endpoint answers 501 Not Implemented.
- * Routes and permissions are final; replace notImplemented(...) with calls to
- * PurchasingService and add DTOs (class-validator) for request bodies.
- */
 @ApiTags('Purchasing · Suppliers')
+@ApiBearerAuth()
 @Controller('purchasing/suppliers')
 export class SuppliersController {
-  constructor(private readonly purchasingService: PurchasingService) {}
+  constructor(private readonly suppliers: SuppliersService) {}
 
   @Get()
   @RequirePermissions('purchasing.supplier.read')
   @ApiOperation({ summary: 'List / search suppliers' })
-  findAll() {
-    return notImplemented('Purchasing · Suppliers: List / search suppliers');
+  findAll(@Query() query: ListSuppliersQueryDto) {
+    return this.suppliers.list(query);
   }
 
   @Get(':id')
   @RequirePermissions('purchasing.supplier.read')
-  @ApiOperation({ summary: 'Get a supplier with balance' })
+  @ApiOperation({ summary: 'Get a supplier with balance due and recent orders' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return notImplemented('Purchasing · Suppliers: Get a supplier with balance');
+    return this.suppliers.get(id);
   }
 
   @Post()
   @RequirePermissions('purchasing.supplier.write')
-  @ApiOperation({ summary: 'Create a supplier' })
-  create() {
-    return notImplemented('Purchasing · Suppliers: Create a supplier');
+  @ApiOperation({ summary: 'Create a supplier (empty code = generated SUP-00001)' })
+  create(@Body() dto: CreateSupplierDto, @CurrentUser() user: RequestUser) {
+    return this.suppliers.create(dto, user);
   }
 
   @Patch(':id')
   @RequirePermissions('purchasing.supplier.write')
   @ApiOperation({ summary: 'Update a supplier' })
-  update(@Param('id', ParseUUIDPipe) id: string) {
-    return notImplemented('Purchasing · Suppliers: Update a supplier');
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSupplierDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.suppliers.update(id, dto, user);
+  }
+
+  @Post(':id/deactivate')
+  @HttpCode(200)
+  @RequirePermissions('purchasing.supplier.write')
+  @ApiOperation({ summary: 'Deactivate a supplier (hidden from new orders)' })
+  deactivate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
+    return this.suppliers.setActive(id, false, user);
+  }
+
+  @Post(':id/activate')
+  @HttpCode(200)
+  @RequirePermissions('purchasing.supplier.write')
+  @ApiOperation({ summary: 'Reactivate a supplier' })
+  activate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
+    return this.suppliers.setActive(id, true, user);
   }
 }
