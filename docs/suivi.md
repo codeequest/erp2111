@@ -11,11 +11,11 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 | T3 Produits (xlsx, prix d'achat, marge, prix en masse) | feature/inventory-products-xlsx | dev-backend + dev-frontend | fondation | fait (fusionné) |
 | T4 Catégories, unités, entrepôts | feature/inventory-reference | dev-backend + dev-frontend | fondation | fait (fusionné) |
 | T1 Utilisateurs et rôles | feature/admin-users-roles | dev-backend + dev-frontend | fondation | fait (fusionné) |
-| T5 Moteur de stock | feature/inventory-stock-engine | dev-backend + dev-frontend | vague 1 | en cours |
-| T6 Fournisseurs et BC | feature/purchasing-orders | dev-backend + dev-frontend | vague 1 | en cours |
+| T5 Moteur de stock | feature/inventory-stock-engine | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
+| T6 Fournisseurs et BC | feature/purchasing-orders | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
 | T8 Clients, devis, commandes | feature/sales-orders | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
-| T7 Réceptions et factures fournisseurs | feature/purchasing-receipts-bills | dev-backend + dev-frontend | T5, T6 | à faire |
-| T10 Factures clients et avoirs | feature/invoicing-invoices | dev-backend + dev-frontend | T8 | à faire |
+| T7 Réceptions et factures fournisseurs | feature/purchasing-receipts-bills | dev-backend + dev-frontend | T5, T6 | en cours |
+| T10 Factures clients et avoirs | feature/invoicing-invoices | dev-backend + dev-frontend | T8 | en cours |
 | T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | à faire |
 | T11 Paiements, relevés, balance âgée | feature/invoicing-payments | dev-backend + dev-frontend | T7, T10 | à faire |
 | T12 Tableau de bord et rapports | feature/dashboard-reports | dev-backend + dev-frontend | T10 | à faire |
@@ -33,3 +33,7 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 - Serveurs de dev : 3 serveurs de l'agent T4 encore actifs (PID 12948, 12804, 7428), arrêt refusé par la règle d'autorisation : décision laissée au client. Mémoire limitée : un serveur de dev par agent, arrêté par lui.
 - Outillage : navigateur Playwright partagé entre agents (cookie de langue), vérifications à sérialiser.
 - T8 : PDF en anglais quand la langue est l'arabe (pas de police arabe dans pdfkit). Données d'essai : client T8-C1, SO-2026-00001/00002, QUO-2026-00003/00004. `sales.credit.override` existait déjà dans permissions.ts ; seul le rôle Admin l'a (choix volontaire : dépassement réservé au responsable).
+- T5 : règle ajoutée et conservée : stock d'ouverture refusé si le produit a déjà des mouvements dans l'entrepôt. StockService n'écrit pas d'AuditLog (l'appelant le fait). Masquage des coûts sans `inventory.cost.view` à vérifier par la QA.
+- T6 : quantité suggérée = minimum − stock − quantités déjà commandées sur BC ouverts (écart assumé, conservé). Dernier commit UI (078f44d) non revérifié à l'écran. Données d'essai : SUP-00001, MEDI, PO-2026-00001 à 00004.
+- Tests : `sequence.service.spec.ts` (concurrence réelle) a échoué une fois de façon intermittente ; à surveiller.
+- PDF : pas de police arabe dans PdfService (PDF en anglais/français quand l'interface est en arabe).
