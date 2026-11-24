@@ -45,7 +45,7 @@ export default defineMessages({
         dateTo: 'To',
         emptyTitle: 'No invoice yet',
         emptyHint: 'Create an invoice by hand or from a delivered sales order.',
-        creditOf: 'Credits {number}',
+        creditOf: 'Credits',
       },
       form: {
         newTitle: 'New invoice',
@@ -102,7 +102,7 @@ export default defineMessages({
         tooMuch: 'Quantity above what is left to invoice.',
       },
       detail: {
-        draftInfo: 'Draft: the final number is given when the invoice is posted. After that it cannot be changed.',
+        draftInfo: 'Draft: the final number is given when the document is posted. After that it cannot be changed.',
         postedInfo: 'Posted document: read-only. Corrections go through a credit note.',
         cancelledInfo: 'This document is cancelled.',
         creditNoteOf: 'Credit note of invoice {number}',
@@ -201,7 +201,7 @@ export default defineMessages({
         dateTo: 'Au',
         emptyTitle: 'Aucune facture pour le moment',
         emptyHint: 'Créez une facture à la main ou depuis une commande livrée.',
-        creditOf: 'Avoir sur {number}',
+        creditOf: 'Avoir sur',
       },
       form: {
         newTitle: 'Nouvelle facture',
@@ -258,7 +258,7 @@ export default defineMessages({
         tooMuch: 'Quantité supérieure au reste à facturer.',
       },
       detail: {
-        draftInfo: 'Brouillon : le numéro définitif est attribué à la validation. Ensuite, la facture ne peut plus être modifiée.',
+        draftInfo: 'Brouillon : le numéro définitif est attribué à la validation. Ensuite, le document ne peut plus être modifié.',
         postedInfo: 'Document validé : lecture seule. Les corrections passent par un avoir.',
         cancelledInfo: 'Ce document est annulé.',
         creditNoteOf: 'Avoir de la facture {number}',
@@ -361,7 +361,7 @@ export default defineMessages({
         dateTo: 'إلى',
         emptyTitle: 'لا توجد فواتير بعد',
         emptyHint: 'أنشئ فاتورة يدوياً أو من طلب بيع مسلَّم.',
-        creditOf: 'إشعار دائن على {number}',
+        creditOf: 'إشعار دائن على',
       },
       form: {
         newTitle: 'فاتورة جديدة',
@@ -422,7 +422,7 @@ export default defineMessages({
         tooMuch: 'الكمية أكبر من المتبقي للفوترة.',
       },
       detail: {
-        draftInfo: 'مسودة: يُمنح الرقم النهائي عند الاعتماد، وبعدها لا يمكن تعديل الفاتورة.',
+        draftInfo: 'مسودة: يُمنح الرقم النهائي عند الاعتماد، وبعدها لا يمكن تعديل المستند.',
         postedInfo: 'مستند معتمد: للقراءة فقط. تتم التصحيحات عبر إشعار دائن.',
         cancelledInfo: 'هذا المستند ملغى.',
         creditNoteOf: 'إشعار دائن للفاتورة {number}',

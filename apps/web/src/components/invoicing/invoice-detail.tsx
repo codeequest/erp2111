@@ -235,7 +235,7 @@ export function InvoiceDetailView({ id }: { id: string }) {
             <CardBody>
               <dl className="divide-y divide-slate-100">
                 <InfoRow label={tc('labels.subtotal')}>{f.money(inv.subtotal)}</InfoRow>
-                {docDiscount > 0 && <InfoRow label={t('invoices.detail.discount')}>−{f.money(docDiscount)}</InfoRow>}
+                {docDiscount > 0 && <InfoRow label={t('invoices.detail.discount')}><span dir="ltr">−{f.money(docDiscount)}</span></InfoRow>}
                 <InfoRow label={t('invoices.detail.net')}>{f.money(inv.netTotal)}</InfoRow>
                 <InfoRow label={t('invoices.detail.tax')}>{f.money(inv.taxTotal)}</InfoRow>
                 <InfoRow label={t('invoices.detail.total')} strong>

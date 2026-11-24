@@ -712,7 +712,7 @@ export function InvoiceForm({ initial, salesOrderId }: { initial?: InvoiceDetail
           </div>
           <dl className="divide-y divide-slate-100">
             <InfoRow label={tc('labels.subtotal')}>{f.money(est.subtotal)}</InfoRow>
-            {est.docDisc > 0 && <InfoRow label={t('invoices.detail.discount')}>−{f.money(est.docDisc)}</InfoRow>}
+            {est.docDisc > 0 && <InfoRow label={t('invoices.detail.discount')}><span dir="ltr">−{f.money(est.docDisc)}</span></InfoRow>}
             <InfoRow label={t('invoices.detail.net')}>{f.money(est.net)}</InfoRow>
             <InfoRow label={t('invoices.detail.tax')}>{f.money(est.tax)}</InfoRow>
             <InfoRow label={t('invoices.detail.total')} strong>

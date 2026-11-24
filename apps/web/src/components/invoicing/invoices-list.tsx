@@ -102,7 +102,7 @@ export function InvoicesList({ onTotal }: { onTotal?: (total: number) => void })
           </Link>
           {i.originalInvoice && (
             <div className="text-xs text-slate-500">
-              {t('invoices.list.creditOf', { number: i.originalInvoice.number })}
+              {t('invoices.list.creditOf')} <span dir="ltr">{i.originalInvoice.number}</span>
             </div>
           )}
         </div>
@@ -145,7 +145,7 @@ export function InvoicesList({ onTotal }: { onTotal?: (total: number) => void })
       sortable: true,
       align: 'end',
       cell: (i) => (
-        <span className="font-medium">
+        <span dir="ltr" className="font-medium">
           {i.type === 'CUSTOMER_CREDIT_NOTE' ? '−' : ''}
           {f.money(i.total)}
         </span>
@@ -157,7 +157,7 @@ export function InvoicesList({ onTotal }: { onTotal?: (total: number) => void })
       align: 'end',
       className: 'hidden md:table-cell',
       cell: (i) =>
-        i.status === 'POSTED' || i.status === 'PARTIALLY_PAID' ? f.money(i.amountDue) : <span className="text-slate-400">—</span>,
+        i.type === 'CUSTOMER_INVOICE' && (i.status === 'POSTED' || i.status === 'PARTIALLY_PAID') ? f.money(i.amountDue) : <span className="text-slate-400">—</span>,
     },
     {
       key: 'status',
