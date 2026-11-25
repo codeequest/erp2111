@@ -45,6 +45,7 @@ export default function CustomerReturnsPage() {
     {
       key: 'date',
       header: t('returns.fields.returnedAt'),
+      className: 'hidden sm:table-cell',
       cell: (r) => <span className="whitespace-nowrap">{f.date(r.returnedAt)}</span>,
     },
     {

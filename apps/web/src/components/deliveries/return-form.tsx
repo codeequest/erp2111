@@ -152,10 +152,13 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
       key: 'product',
       header: t('returns.lines.product'),
       cell: (l) => (
-        <div>
+        <div className="min-w-28">
           <div className="font-medium text-slate-900">{l.product.name}</div>
           <div dir="ltr" className="text-start font-mono text-xs text-slate-500">
             {l.product.sku} · {unitLabel(l.unit, l.unitFactor)}
+          </div>
+          <div className="mt-1 text-xs text-slate-600 sm:hidden">
+            {t('returns.lines.returnable')}: <span className="font-medium tabular-nums">{f.qty(l.returnable)}</span>
           </div>
         </div>
       ),
@@ -178,6 +181,7 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
       key: 'returnable',
       header: t('returns.lines.returnable'),
       align: 'end',
+      className: 'hidden sm:table-cell',
       cell: (l) => <span className="font-medium tabular-nums">{f.qty(l.returnable)}</span>,
     },
     {
@@ -196,7 +200,7 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
       key: 'toReturn',
       header: t('returns.lines.toReturn'),
       align: 'end',
-      width: '9rem',
+      width: '7rem',
       cell: (l) => {
         const err = submitted || qty[l.salesOrderLineId] !== '0' ? lineError(l) : null;
         const closed = toUnits(l.returnable) === 0n;
@@ -205,7 +209,7 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
             label={`${t('returns.lines.toReturn')} — ${l.product.name}`}
             hideLabel
             error={err ?? undefined}
-            className="min-w-24"
+            className="min-w-20"
           >
             <Input
               numeric
@@ -269,8 +273,8 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
       )}
       {formError && <Alert tone="error">{formError}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="overflow-hidden lg:col-span-2">
+      <div className="grid gap-6 2xl:grid-cols-3">
+        <Card className="overflow-hidden 2xl:col-span-2">
           <CardHeader title={t('returns.sections.lines')} />
           <DataTable
             caption={t('returns.sections.lines')}
@@ -281,7 +285,7 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
         </Card>
         <Card>
           <CardHeader title={t('returns.sections.info')} />
-          <CardBody className="space-y-4">
+          <CardBody className="grid gap-4 md:grid-cols-2 2xl:grid-cols-1">
             <Field label={t('returns.form.returnedAt')} required>
               <Input
                 type="date"
@@ -291,7 +295,10 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
                 onChange={(e) => setReturnedAt(e.target.value || todayIso())}
               />
             </Field>
-            <Field label={t('returns.form.reason')} required error={reasonError}>
+            <Field label={t('returns.fields.warehouse')}>
+              <Input value={`${order.warehouse.code} — ${order.warehouse.name}`} disabled readOnly />
+            </Field>
+            <Field label={t('returns.form.reason')} required error={reasonError} className="md:col-span-2 2xl:col-span-1">
               <Textarea
                 value={reason}
                 maxLength={500}
@@ -300,9 +307,6 @@ export function ReturnForm({ salesOrderId }: { salesOrderId: string }) {
                 placeholder={t('returns.form.reasonPlaceholder')}
                 onChange={(e) => setReason(e.target.value)}
               />
-            </Field>
-            <Field label={t('returns.fields.warehouse')}>
-              <Input value={`${order.warehouse.code} — ${order.warehouse.name}`} disabled readOnly />
             </Field>
           </CardBody>
         </Card>

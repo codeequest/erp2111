@@ -179,7 +179,7 @@ export default function CustomerReturnPage() {
                   </Link>
                 </InfoRow>
                 <InfoRow label={t('returns.fields.warehouse')}>
-                  <span dir="ltr">{ret.warehouse.code}</span> — {ret.warehouse.name}
+                  <bdi dir="ltr">{ret.warehouse.code}</bdi> — <bdi>{ret.warehouse.name}</bdi>
                 </InfoRow>
                 <InfoRow label={t('returns.fields.creditNote')}>
                   {credit ? (
@@ -192,14 +192,14 @@ export default function CustomerReturnPage() {
                         <span dir="ltr">{credit.number}</span>
                       )}
                       <StatusBadge status={credit.status} />
-                      <span>{f.money(credit.total)}</span>
+                      <bdi className="tabular-nums">{f.money(credit.total)}</bdi>
                     </span>
                   ) : (
                     <span className="text-slate-500">{t('returns.fields.noCreditNote')}</span>
                   )}
                 </InfoRow>
                 <InfoRow label={t('returns.fields.createdBy')}>
-                  {ret.createdBy.fullName} · {f.dateTime(ret.createdAt)}
+                  <bdi>{ret.createdBy.fullName}</bdi> · <bdi>{f.dateTime(ret.createdAt)}</bdi>
                 </InfoRow>
               </dl>
               {ret.reason && (

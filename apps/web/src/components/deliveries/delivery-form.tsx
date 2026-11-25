@@ -158,10 +158,13 @@ export function DeliveryForm({ salesOrderId }: { salesOrderId: string }) {
       key: 'product',
       header: t('deliveries.lines.product'),
       cell: (l) => (
-        <div>
+        <div className="min-w-28">
           <div className="font-medium text-slate-900">{l.product.name}</div>
           <div dir="ltr" className="text-start font-mono text-xs text-slate-500">
             {l.product.sku} · {unitLabel(l.unit, l.unitFactor)}
+          </div>
+          <div className="mt-1 text-xs text-slate-600 sm:hidden">
+            {t('deliveries.lines.remaining')}: <span className="font-medium tabular-nums">{f.qty(l.remaining)}</span>
           </div>
         </div>
       ),
@@ -184,6 +187,7 @@ export function DeliveryForm({ salesOrderId }: { salesOrderId: string }) {
       key: 'remaining',
       header: t('deliveries.lines.remaining'),
       align: 'end',
+      className: 'hidden sm:table-cell',
       cell: (l) => <span className="font-medium tabular-nums">{f.qty(l.remaining)}</span>,
     },
     {
@@ -201,7 +205,7 @@ export function DeliveryForm({ salesOrderId }: { salesOrderId: string }) {
       key: 'toDeliver',
       header: t('deliveries.lines.toDeliver'),
       align: 'end',
-      width: '9rem',
+      width: '7rem',
       cell: (l) => {
         const err = submitted || qty[l.salesOrderLineId] !== l.remaining ? lineError(l) : null;
         const closed = toUnits(l.remaining) === 0n;
@@ -210,7 +214,7 @@ export function DeliveryForm({ salesOrderId }: { salesOrderId: string }) {
             label={`${t('deliveries.lines.toDeliver')} — ${l.product.name}`}
             hideLabel
             error={err ?? undefined}
-            className="min-w-24"
+            className="min-w-20"
           >
             <Input
               numeric
@@ -274,8 +278,8 @@ export function DeliveryForm({ salesOrderId }: { salesOrderId: string }) {
       {deliverable && anyShort && <Alert tone="warning">{t('deliveries.form.shortStock')}</Alert>}
       {formError && <Alert tone="error">{formError}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="overflow-hidden lg:col-span-2">
+      <div className="grid gap-6 2xl:grid-cols-3">
+        <Card className="overflow-hidden 2xl:col-span-2">
           <CardHeader title={t('deliveries.sections.lines')} />
           <DataTable
             caption={t('deliveries.sections.lines')}
@@ -286,7 +290,7 @@ export function DeliveryForm({ salesOrderId }: { salesOrderId: string }) {
         </Card>
         <Card>
           <CardHeader title={t('deliveries.sections.info')} />
-          <CardBody className="space-y-4">
+          <CardBody className="grid gap-4 md:grid-cols-2 2xl:grid-cols-1">
             <Field label={t('deliveries.form.deliveredAt')} required>
               <Input
                 type="date"
@@ -299,7 +303,7 @@ export function DeliveryForm({ salesOrderId }: { salesOrderId: string }) {
             <Field label={t('deliveries.fields.warehouse')}>
               <Input value={`${order.warehouse.code} — ${order.warehouse.name}`} disabled readOnly />
             </Field>
-            <Field label={t('deliveries.form.notes')}>
+            <Field label={t('deliveries.form.notes')} className="md:col-span-2 2xl:col-span-1">
               <Textarea
                 value={notes}
                 maxLength={2000}

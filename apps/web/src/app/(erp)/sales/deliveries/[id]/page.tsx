@@ -196,11 +196,11 @@ export default function DeliveryNotePage() {
                   </Link>
                 </InfoRow>
                 <InfoRow label={t('deliveries.fields.warehouse')}>
-                  <span dir="ltr">{dn.warehouse.code}</span> — {dn.warehouse.name}
+                  <bdi dir="ltr">{dn.warehouse.code}</bdi> — <bdi>{dn.warehouse.name}</bdi>
                 </InfoRow>
                 <InfoRow label={t('deliveries.fields.deliveredAt')}>{f.date(dn.deliveredAt)}</InfoRow>
                 <InfoRow label={t('deliveries.fields.createdBy')}>
-                  {dn.createdBy.fullName} · {f.dateTime(dn.createdAt)}
+                  <bdi>{dn.createdBy.fullName}</bdi> · <bdi>{f.dateTime(dn.createdAt)}</bdi>
                 </InfoRow>
                 {showCost && (
                   <InfoRow label={t('deliveries.fields.costTotal')} strong>

@@ -34,6 +34,7 @@ export default function DeliveriesPage() {
     {
       key: 'order',
       header: t('deliveries.fields.salesOrder'),
+      className: 'hidden sm:table-cell',
       cell: (r) => (
         <span dir="ltr" className="whitespace-nowrap">
           {r.salesOrder.number}
