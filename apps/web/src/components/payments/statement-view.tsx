@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FileSpreadsheet, FileStack, FileText } from 'lucide-react';
 import type { PaymentPartnerOption, PaymentPartnerType, PaymentStatement } from '@erp/shared';
-import { Alert, Button, Card, CardBody, EmptyState, Field, Input, PageHeader, Select, useToast } from '@/components/ui';
+import { Alert, Button, Card, CardBody, EmptyState, Field, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
 import { useFormat, useLocale, useT } from '@/i18n';
 import { api, apiDownload } from '@/lib/api';
 import { documentHref, PartnerPicker, todayIso, usePaymentError } from './shared';
 
 export function StatementView() {
   const t = useT('payments');
+  const tc = useT('common');
   const f = useFormat();
   const { locale } = useLocale();
   const router = useRouter();
@@ -144,7 +145,7 @@ export function StatementView() {
       ) : loading && !s ? (
         <Card>
           <CardBody>
-            <p className="text-sm text-slate-500" aria-busy="true">…</p>
+            <Spinner label={tc('labels.loading')} />
           </CardBody>
         </Card>
       ) : s ? (

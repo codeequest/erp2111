@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { PaymentErrorCode, PaymentPartnerOption, PaymentPartnerType } from '@erp/shared';
-import { Field, Input, Select, StatusBadge, type BadgeTone } from '@/components/ui';
+import { Field, Input, Select, Spinner, StatusBadge, type BadgeTone } from '@/components/ui';
 import { useFormat, useT } from '@/i18n';
 import { api, ApiRequestError } from '@/lib/api';
 
@@ -150,4 +150,10 @@ export function PartnerPicker({
       </Field>
     </div>
   );
+}
+
+/** Suspense fallback with a translated label. */
+export function PageSpinner() {
+  const tc = useT('common');
+  return <Spinner label={tc('labels.loading')} className="py-16" />;
 }

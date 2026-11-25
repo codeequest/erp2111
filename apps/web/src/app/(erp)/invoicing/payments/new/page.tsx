@@ -2,10 +2,11 @@
 
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Alert, Spinner } from '@/components/ui';
+import { Alert } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/i18n';
 import { PaymentForm } from '@/components/payments/payment-form';
+import { PageSpinner } from '@/components/payments/shared';
 
 function NewPayment() {
   const params = useSearchParams();
@@ -17,7 +18,7 @@ function NewPayment() {
 
 export default function NewPaymentPage() {
   return (
-    <Suspense fallback={<Spinner label="…" className="py-16" />}>
+    <Suspense fallback={<PageSpinner />}>
       <NewPayment />
     </Suspense>
   );

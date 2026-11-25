@@ -12,6 +12,7 @@ import { DocStatusBadge, documentHref, usePaymentError } from './shared';
 
 export function PaymentDetailView({ id }: { id: string }) {
   const t = useT('payments');
+  const tc = useT('common');
   const f = useFormat();
   const errorText = usePaymentError();
   const [p, setP] = useState<PaymentDetail | null>(null);
@@ -28,7 +29,7 @@ export function PaymentDetailView({ id }: { id: string }) {
   }, [id, errorText]);
 
   if (error) return <Alert tone="error">{error}</Alert>;
-  if (!p) return <Spinner label="…" className="py-16" />;
+  if (!p) return <Spinner label={tc('labels.loading')} className="py-16" />;
 
   const money = (v: string) => f.currency(v, p.currency);
   const partnerType = p.direction === 'IN' ? 'customer' : 'supplier';
