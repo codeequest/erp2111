@@ -145,14 +145,14 @@ export function AgingView() {
       )}
 
       {loading && !r ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-busy="true">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5" aria-busy="true">
           {Array.from({ length: 5 }, (_, i) => (
             <Skeleton key={i} className="h-20" />
           ))}
         </div>
       ) : r ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-busy={loading}>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5" aria-busy={loading}>
             {PAYMENT_AGING_BUCKETS.map((b) => (
               <Card key={b} className="p-4">
                 <div className="text-sm font-medium text-slate-500">{t(`aging.${b}`)}</div>
@@ -161,7 +161,7 @@ export function AgingView() {
                 </div>
               </Card>
             ))}
-            <Card className="p-4 ring-1 ring-mod-invoicing/40">
+            <Card className="col-span-2 p-4 ring-1 ring-mod-invoicing/40 xl:col-span-1">
               <div className="text-sm font-medium text-slate-500">{t('aging.grandTotal')}</div>
               <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{money(r.totals.total)}</div>
             </Card>

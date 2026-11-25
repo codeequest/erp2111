@@ -118,7 +118,7 @@ export function PaymentsList({
           href={href(p)}
           onClick={(e) => e.stopPropagation()}
           dir="ltr"
-          className="rounded font-medium text-slate-900 hover:text-mod-invoicing-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="whitespace-nowrap rounded font-medium text-slate-900 hover:text-mod-invoicing-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
           {p.number}
         </Link>

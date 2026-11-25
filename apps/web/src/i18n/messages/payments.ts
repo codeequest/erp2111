@@ -125,7 +125,7 @@ export default defineMessages({
       balanceHintSupplier: 'Positive balance: you owe the supplier.',
     },
     aging: {
-      title: 'Aging',
+      title: 'Aged balance',
       subtitle: 'Amounts due by age, from the due date',
       asOf: 'As of',
       partner: 'Partner',
@@ -417,7 +417,7 @@ export default defineMessages({
       balanceHintSupplier: 'الرصيد الموجب: أنت مدين للمورد.',
     },
     aging: {
-      title: 'أعمار الديون',
+      title: 'أعمار الذمم',
       subtitle: 'المبالغ المستحقة حسب العمر انطلاقًا من تاريخ الاستحقاق',
       asOf: 'في تاريخ',
       partner: 'الشريك',
