@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReportGranularity, ReportSalesPoint } from '@erp/shared';
 import { useFormat, useLocale, useT } from '@/i18n/provider';
 
@@ -13,9 +13,10 @@ function niceTicks(max: number): number[] {
   return [0, 1, 2, 3, 4].map((i) => i * step);
 }
 
-const W = 720;
+/** Fallback width before the container is measured. */
+const DEFAULT_W = 720;
 const H = 260;
-const PAD = { top: 12, bottom: 28, start: 64, end: 8 };
+const PAD = { top: 12, bottom: 28, start: 56, end: 24 };
 
 /**
  * Hand-made SVG bar chart of net sales (single series, so no legend).
@@ -43,6 +44,18 @@ export function SalesChart({
   const rtl = dir === 'rtl';
   const titleId = useId();
   const [active, setActive] = useState<number | null>(null);
+  // Drawn at the container's real width so the text stays 11px at any size.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(DEFAULT_W);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => setW(Math.max(240, Math.round(el.clientWidth)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const values = points.map((p) => Number(p.revenue));
   const maxV = Math.max(0, ...values);
@@ -78,18 +91,23 @@ export function SalesChart({
     [f],
   );
 
-  // At most ~8 x labels, always the first and last.
-  const every = Math.max(1, Math.ceil(points.length / 8));
+  // About one x label per 90px (at most 8), always the first and last.
+  const maxLabels = Math.min(8, Math.max(2, Math.floor(plotW / 90)));
+  const every = Math.max(1, Math.ceil(points.length / maxLabels));
   const hasData = values.some((v) => v !== 0);
   const unit = t(granularity === 'day' ? 'chart.unitDay' : 'chart.unitMonth');
   const tip = active != null ? points[active] : null;
   const tipX = active != null ? ((xOf(active) + barW / 2) / W) * 100 : 0;
 
   return (
-    <div className="relative">
+    <div ref={boxRef} className="relative">
       <svg
         viewBox={`0 0 ${W} ${height}`}
-        className="h-auto w-full select-none"
+        width={W}
+        height={height}
+        // Coordinates are physical (mirrored by hand in RTL): keep text anchors physical too.
+        direction="ltr"
+        className="block max-w-full select-none"
         role="group"
         aria-labelledby={titleId}
         onMouseLeave={() => setActive(null)}
@@ -162,7 +180,7 @@ export function SalesChart({
                 onBlur={() => setActive(null)}
                 className="outline-none focus-visible:stroke-focus focus-visible:stroke-2"
               />
-              {(i % every === 0 || i === points.length - 1) && (
+              {((i % every === 0 && points.length - 1 - i >= every / 2) || i === points.length - 1) && (
                 <text
                   x={x + barW / 2}
                   y={height - 8}

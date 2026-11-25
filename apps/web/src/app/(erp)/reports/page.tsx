@@ -44,29 +44,35 @@ export default function ReportsPage() {
     () => (Object.keys(TAB_LABELS) as TabKey[]).filter((k) => canCost || !COST_TABS.includes(k)),
     [canCost],
   );
-  const [tab, setTab] = useState<TabKey>('top-products');
+  const [wantedTab, setTab] = useState<TabKey>('top-products');
+  // A cost tab asked for without the cost permission falls back to the first allowed tab.
+  const tab = tabs.includes(wantedTab) ? wantedTab : tabs[0];
   const [filters, setFilters] = useState<ReportFilterValue>(() => ({ ...presetRange('thisMonth'), granularity: 'day' }));
   const [data, setData] = useState<{ key: string; body: unknown } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  // The URL is read once, before the first fetch (which rewrites the URL with the current filters).
+  const [urlRead, setUrlRead] = useState(false);
 
   // Deep link: /reports?tab=low-stock&from=…&to=…&granularity=month
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    const wanted = p.get('tab') as TabKey | null;
-    if (wanted && tabs.includes(wanted)) setTab(wanted);
+    const wanted = p.get('tab');
+    if (wanted && Object.hasOwn(TAB_LABELS, wanted)) setTab(wanted as TabKey);
+    const isDate = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
     const from = p.get('from');
     const to = p.get('to');
     const g = p.get('granularity');
-    if (from || to || g) {
+    if (isDate(from) || isDate(to) || g) {
       setFilters((cur) => ({
-        from: from ?? cur.from,
-        to: to ?? cur.to,
+        from: isDate(from) ? from : cur.from,
+        to: isDate(to) ? to : cur.to,
         granularity: g === 'month' ? 'month' : 'day',
       }));
     }
-  }, [tabs]);
+    setUrlRead(true);
+  }, []);
 
   const query = useMemo(() => {
     const q = new URLSearchParams();
@@ -91,7 +97,7 @@ export default function ReportsPage() {
   );
 
   useEffect(() => {
-    if (!canView) return;
+    if (!canView || !urlRead) return;
     let alive = true;
     setLoading(true);
     setError(null);
@@ -104,7 +110,7 @@ export default function ReportsPage() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey, canView]);
+  }, [requestKey, canView, urlRead]);
 
   async function exportXlsx() {
     setExporting(true);
