@@ -12,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateBy,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -24,10 +25,19 @@ import {
   type PaymentPartnerType,
   type PaymentSortField,
 } from '@erp/shared';
+import { isCalendarDate } from './payment-rules';
 
 /** Positive amount, 2 decimals max (zero is refused). */
 const AMOUNT = /^(?!0+(\.0+)?$)\d{1,14}(\.\d{1,2})?$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day YYYY-MM-DD (the regex alone let "2026-02-30" or "2026-13-45" through). */
+const IsCalendarDate = (field: string) =>
+  ValidateBy({
+    name: 'isCalendarDate',
+    validator: {
+      validate: (v: unknown) => isCalendarDate(v),
+      defaultMessage: () => `${field} must be a valid date YYYY-MM-DD`,
+    },
+  });
 
 const trimToNull = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
@@ -68,7 +78,7 @@ export class CreatePaymentDto {
 
   @ApiPropertyOptional({ example: '2026-11-24' })
   @IsOptional()
-  @Matches(DATE, { message: 'paidAt must be YYYY-MM-DD' })
+  @IsCalendarDate('paidAt')
   paidAt?: string;
 
   @ApiPropertyOptional({ description: 'Cheque number, bank reference…' })
@@ -112,12 +122,12 @@ export class ListPaymentsQueryDto {
 
   @ApiPropertyOptional({ example: '2026-01-01' })
   @IsOptional()
-  @Matches(DATE, { message: 'dateFrom must be YYYY-MM-DD' })
+  @IsCalendarDate('dateFrom')
   dateFrom?: string;
 
   @ApiPropertyOptional({ example: '2026-12-31' })
   @IsOptional()
-  @Matches(DATE, { message: 'dateTo must be YYYY-MM-DD' })
+  @IsCalendarDate('dateTo')
   dateTo?: string;
 
   @ApiPropertyOptional({ description: 'Number, reference, partner name / code' })
@@ -184,12 +194,12 @@ export class OpenDocumentsQueryDto {
 export class StatementQueryDto extends OpenDocumentsQueryDto {
   @ApiPropertyOptional({ example: '2026-01-01', description: 'Default: 1 January of dateTo’s year' })
   @IsOptional()
-  @Matches(DATE, { message: 'dateFrom must be YYYY-MM-DD' })
+  @IsCalendarDate('dateFrom')
   dateFrom?: string;
 
   @ApiPropertyOptional({ example: '2026-12-31', description: 'Default: today' })
   @IsOptional()
-  @Matches(DATE, { message: 'dateTo must be YYYY-MM-DD' })
+  @IsCalendarDate('dateTo')
   dateTo?: string;
 
   @ApiPropertyOptional({ enum: ['en', 'fr', 'ar'], default: 'en' })
@@ -205,7 +215,7 @@ export class AgingQueryDto {
 
   @ApiPropertyOptional({ example: '2026-11-24', description: 'Default: today' })
   @IsOptional()
-  @Matches(DATE, { message: 'asOf must be YYYY-MM-DD' })
+  @IsCalendarDate('asOf')
   asOf?: string;
 
   @ApiPropertyOptional({ enum: ['en', 'fr', 'ar'], default: 'en' })

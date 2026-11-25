@@ -6,6 +6,7 @@
 import type { PaymentAgingReport, PaymentListItem, PaymentStatement } from '@erp/shared';
 import type { PdfContext, PdfDoc } from '../../core/services/pdf.service';
 import { pdfSafe } from '../../core/services/pdf.service';
+import ExcelJS from 'exceljs';
 import type { WorkbookSheet } from '../../common/excel';
 
 export type ExportLang = 'en' | 'fr' | 'ar';
@@ -191,28 +192,32 @@ export function drawStatement(s: PaymentStatement, lang: ExportLang) {
     }
     doc.moveDown(1);
 
+    // Text columns are wide enough for "Solde d'ouverture" / "Closing balance"; longer labels and
+    // references wrap onto several lines (the row grows) instead of being cut.
     const cols = [
-      { h: L.date, w: 0.12, a: 'left' as const },
-      { h: L.type, w: 0.15, a: 'left' as const },
-      { h: L.number, w: 0.17, a: 'left' as const },
-      { h: L.reference, w: 0.20, a: 'left' as const },
-      { h: L.debit, w: 0.12, a: 'right' as const },
-      { h: L.credit, w: 0.12, a: 'right' as const },
-      { h: L.balance, w: 0.12, a: 'right' as const },
+      { h: L.date, w: 0.11, a: 'left' as const },
+      { h: L.type, w: 0.19, a: 'left' as const },
+      { h: L.number, w: 0.15, a: 'left' as const },
+      { h: L.reference, w: 0.22, a: 'left' as const },
+      { h: L.debit, w: 0.11, a: 'right' as const },
+      { h: L.credit, w: 0.11, a: 'right' as const },
+      { h: L.balance, w: 0.11, a: 'right' as const },
     ];
     const widths = cols.map((c) => c.w * ctx.width);
     const row = (cells: string[], bold = false) => {
-      ctx.ensureSpace(18);
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9);
+      const texts = cells.map((c) => pdfSafe(c));
+      const textHeight = Math.max(11, ...texts.map((t, i) => (t ? doc.heightOfString(t, { width: widths[i] - 4 }) : 0)));
+      ctx.ensureSpace(textHeight + 7);
       const y = doc.y;
       let x = ctx.left;
-      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9);
-      cells.forEach((c, i) => {
-        doc.text(pdfSafe(c), x + 2, y, { width: widths[i] - 4, align: cols[i].a, height: 11, ellipsis: true });
+      texts.forEach((t, i) => {
+        doc.text(t, x + 2, y, { width: widths[i] - 4, align: cols[i].a });
         x += widths[i];
       });
-      doc.moveTo(ctx.left, y + 14).lineTo(ctx.right, y + 14).strokeColor('#d0d5dd').lineWidth(0.5).stroke();
+      doc.moveTo(ctx.left, y + textHeight + 3).lineTo(ctx.right, y + textHeight + 3).strokeColor('#d0d5dd').lineWidth(0.5).stroke();
       doc.x = ctx.left;
-      doc.y = y + 18;
+      doc.y = y + textHeight + 7;
     };
     row(cols.map((c) => c.h), true);
     row([s.dateFrom, L.opening, '', '', '', '', fmt(s.openingBalance)], true);
@@ -240,4 +245,18 @@ export function drawStatement(s: PaymentStatement, lang: ExportLang) {
     for (const [label, v] of totals) doc.text(pdfSafe(`${label}: ${fmt(v)}`), ctx.left, doc.y, { width: ctx.width, align: 'right' });
     doc.font('Helvetica-Bold').text(pdfSafe(`${L.closing}: ${fmt(s.closingBalance)} ${s.currency}`), ctx.left, doc.y, { width: ctx.width, align: 'right' });
   };
+}
+
+/**
+ * Arabic exports open right-to-left: sets rightToLeft on every sheet of a workbook built by
+ * writeWorkbook (keeps its frozen header row). Other languages are returned unchanged.
+ */
+export async function withSheetDirection(buffer: Buffer, lang: ExportLang): Promise<Buffer> {
+  if (lang !== 'ar') return buffer;
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+  workbook.eachSheet((sheet) => {
+    sheet.views = [{ state: 'frozen', ySplit: 1, rightToLeft: true }];
+  });
+  return Buffer.from((await workbook.xlsx.writeBuffer()) as ArrayBuffer);
 }

@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PermissionCode } from '@erp/shared';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -6,7 +6,7 @@ import { AuditService } from '../../core/audit/audit.service';
 import { SequenceService } from '../../core/services/sequence.service';
 import { PdfService } from '../../core/services/pdf.service';
 import { RequestUser } from '../../common/types/request-user';
-import { PaymentsService } from './payments.service';
+import { parseDate, PaymentsService } from './payments.service';
 
 const D = (v: string | number) => new Prisma.Decimal(v);
 const user: RequestUser = {
@@ -96,5 +96,36 @@ describe('PaymentsService.create', () => {
     ).rejects.toMatchObject({ response: { code: 'ALLOCATIONS_EXCEED_AMOUNT' } });
     expect(payments).toHaveLength(0);
     expect(invoices[0].status).toBe('POSTED');
+  });
+});
+
+describe('PaymentsService dates', () => {
+  it('parseDate returns UTC midnight for a real day and a 400 otherwise (never an Invalid Date)', () => {
+    expect(parseDate('2026-03-01').toISOString()).toBe('2026-03-01T00:00:00.000Z');
+    for (const bad of ['2026-13-45', '2026-02-30', '2026-99-99', 'x']) {
+      expect(() => parseDate(bad, 'paidAt')).toThrow(BadRequestException);
+    }
+  });
+
+  it('create refuses an impossible paidAt with 400 and writes nothing', async () => {
+    const { service, payments, audits } = setup();
+    await expect(service.create({ ...base, paidAt: '2026-02-30', amount: '10' }, user)).rejects.toBeInstanceOf(BadRequestException);
+    expect(payments).toHaveLength(0);
+    expect(audits).toHaveLength(0);
+  });
+
+  it('statement refuses dateFrom after dateTo with 400', async () => {
+    const { service } = setup();
+    const q = { partnerType: 'customer' as const, partnerId: C1, dateFrom: '2026-06-01', dateTo: '2026-05-31' };
+    const err = await service.statement(q).catch((e) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.getStatus()).toBe(400);
+  });
+
+  it('list and aging refuse an invalid date with 400', async () => {
+    const { service } = setup();
+    await expect(service.findAll({ dateFrom: '2026-99-99', sort: 'createdAt', order: 'desc', page: 1, pageSize: 25 }))
+      .rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.aging({ partnerType: 'customer', asOf: '2026-13-40' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

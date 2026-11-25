@@ -3,7 +3,7 @@
  * to invoices / bills, partner statements and aging. Contract: packages/shared/src/payments.ts.
  * Business rules live in payment-rules.ts (unit-tested).
  */
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type {
   Paginated,
@@ -44,20 +44,35 @@ import {
   checkAllocations,
   emptyAging,
   isAgingEmpty,
+  isCalendarDate,
   PAYABLE_STATUSES,
   PaymentRuleError,
   statusAfterPayment,
   StatementMovement,
   sumAging,
 } from './payment-rules';
-import { agingSheet, drawStatement, ExportLang, labels, paymentsSheet, statementSheet } from './payment-exports';
+import {
+  agingSheet,
+  drawStatement,
+  ExportLang,
+  labels,
+  paymentsSheet,
+  statementSheet,
+  withSheetDirection,
+} from './payment-exports';
 
 type Tx = Prisma.TransactionClient;
 type Dec = Prisma.Decimal;
 const ZERO = new Prisma.Decimal(0);
 
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
-const parseDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
+/** YYYY-MM-DD → UTC midnight; 400 on anything that is not a real calendar day (never an Invalid Date). */
+export function parseDate(s: string, field = 'date'): Date {
+  if (!isCalendarDate(s)) {
+    throw new BadRequestException({ statusCode: 400, message: [`${field} must be a valid date YYYY-MM-DD`], error: 'Bad Request' });
+  }
+  return new Date(`${s}T00:00:00.000Z`);
+}
 const todayUtc = () => parseDate(new Date().toISOString().slice(0, 10));
 
 interface Side {
@@ -134,8 +149,8 @@ export class PaymentsService {
     if (q.partnerId) where.OR = [{ customerId: q.partnerId }, { supplierId: q.partnerId }];
     if (q.dateFrom || q.dateTo) {
       where.paidAt = {
-        ...(q.dateFrom ? { gte: parseDate(q.dateFrom) } : {}),
-        ...(q.dateTo ? { lte: parseDate(q.dateTo) } : {}),
+        ...(q.dateFrom ? { gte: parseDate(q.dateFrom, 'dateFrom') } : {}),
+        ...(q.dateTo ? { lte: parseDate(q.dateTo, 'dateTo') } : {}),
       };
     }
     if (q.search) {
@@ -175,7 +190,8 @@ export class PaymentsService {
       take: 10_000,
       include: LIST_INCLUDE,
     });
-    return writeWorkbook([paymentsSheet(rows.map(toListItem), q.lang ?? 'en')]);
+    const lang = q.lang ?? 'en';
+    return withSheetDirection(await writeWorkbook([paymentsSheet(rows.map(toListItem), lang)]), lang);
   }
 
   async findOne(id: string): Promise<PaymentDetail> {
@@ -281,7 +297,7 @@ export class PaymentsService {
 
   async create(dto: CreatePaymentDto, user: RequestUser): Promise<PaymentDetail> {
     const side = sideOfDirection(dto.direction);
-    const paidAt = dto.paidAt ? parseDate(dto.paidAt) : todayUtc();
+    const paidAt = dto.paidAt ? parseDate(dto.paidAt, 'paidAt') : todayUtc();
     const requests = (dto.allocations ?? []).map((a) => ({ documentId: a.documentId, amount: D(a.amount) }));
 
     const id = await this.prisma.$transaction(async (tx) => {
@@ -372,9 +388,12 @@ export class PaymentsService {
 
   async statement(q: StatementQueryDto): Promise<PaymentStatement> {
     const side = SIDES[q.partnerType];
+    const dateTo = q.dateTo ? parseDate(q.dateTo, 'dateTo') : todayUtc();
+    const dateFrom = q.dateFrom ? parseDate(q.dateFrom, 'dateFrom') : parseDate(`${dateTo.getUTCFullYear()}-01-01`);
+    if (dateFrom > dateTo) {
+      throw new BadRequestException({ statusCode: 400, message: ['dateFrom must be on or before dateTo'], error: 'Bad Request' });
+    }
     const partner = await this.partner(this.prisma, side, q.partnerId);
-    const dateTo = q.dateTo ? parseDate(q.dateTo) : todayUtc();
-    const dateFrom = q.dateFrom ? parseDate(q.dateFrom) : parseDate(`${dateTo.getUTCFullYear()}-01-01`);
     const [docs, payments, company] = await Promise.all([
       this.prisma.invoice.findMany({
         where: { type: { in: [side.docType, side.creditType] }, status: BOOKED, [side.field]: partner.id, issueDate: { lte: dateTo } },
@@ -428,7 +447,8 @@ export class PaymentsService {
 
   async statementXlsx(q: StatementQueryDto): Promise<{ buffer: Buffer; filename: string }> {
     const s = await this.statement(q);
-    const buffer = await writeWorkbook([statementSheet(s, q.lang ?? 'en')]);
+    const lang = q.lang ?? 'en';
+    const buffer = await withSheetDirection(await writeWorkbook([statementSheet(s, lang)]), lang);
     return { buffer, filename: `statement-${s.partner.code}-${s.dateFrom}-${s.dateTo}.xlsx` };
   }
 
@@ -436,7 +456,7 @@ export class PaymentsService {
 
   async aging(q: AgingQueryDto): Promise<PaymentAgingReport> {
     const side = SIDES[q.partnerType];
-    const asOf = q.asOf ? parseDate(q.asOf) : todayUtc();
+    const asOf = q.asOf ? parseDate(q.asOf, 'asOf') : todayUtc();
     const [docs, credits, payments, company] = await Promise.all([
       // Documents booked by asOf, with what was paid / credited by asOf (status may be PAID today).
       this.prisma.invoice.findMany({
@@ -503,7 +523,8 @@ export class PaymentsService {
 
   async agingXlsx(q: AgingQueryDto): Promise<{ buffer: Buffer; filename: string }> {
     const r = await this.aging(q);
-    const buffer = await writeWorkbook([agingSheet(r, q.lang ?? 'en')]);
+    const lang = q.lang ?? 'en';
+    const buffer = await withSheetDirection(await writeWorkbook([agingSheet(r, lang)]), lang);
     return { buffer, filename: `aging-${r.partnerType}-${r.asOf}.xlsx` };
   }
 }
