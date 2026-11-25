@@ -108,7 +108,7 @@ export function OrderPicker({
   return (
     <Card className="overflow-hidden">
       <CardHeader title={title} description={subtitle} />
-      <div className="px-4 pb-4 sm:px-5">
+      <div className="px-4 py-4 sm:px-5">
         <Field label={tc('actions.search')} className="w-full md:max-w-sm">
           <div className="relative">
             <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
