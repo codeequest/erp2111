@@ -178,7 +178,7 @@ export const NAVIGATION: NavModule[] = [
         key: 'returns',
         label: 'Returns',
         href: '/sales/returns',
-        permission: 'sales.return.create',
+        permission: 'sales.order.read',
         description: 'Goods returned by customers',
       },
     ],

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { Ban, CheckCircle2, FileDown, Pencil, Receipt } from 'lucide-react';
+import { Ban, CheckCircle2, FileDown, Pencil, Receipt, Truck, Undo2 } from 'lucide-react';
 import type { SalesConfirmError, SalesOrderDetail } from '@erp/shared';
 import {
   Alert,
@@ -29,6 +29,7 @@ type Mode = 'quotation' | 'order';
 export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
   const t = useT('sales');
   const ti = useT('invoicing');
+  const td = useT('deliveries');
   const tc = useT('common');
   const f = useFormat();
   const { locale } = useLocale();
@@ -155,6 +156,16 @@ export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
             {order.can.cancel && (
               <Button variant="secondary" icon={Ban} onClick={() => setDialog('cancel')}>
                 {isQuotation ? t('detail.cancelQuotation') : t('detail.cancelOrder')}
+              </Button>
+            )}
+            {(order.status === 'CONFIRMED' || order.status === 'PARTIALLY_DELIVERED') && can('sales.delivery.create') && (
+              <Button variant="secondary" icon={Truck} href={`/sales/deliveries/new?salesOrderId=${order.id}`}>
+                {td('deliveries.new')}
+              </Button>
+            )}
+            {(order.status === 'PARTIALLY_DELIVERED' || order.status === 'DELIVERED') && can('sales.return.create') && (
+              <Button variant="secondary" icon={Undo2} href={`/sales/returns/new?salesOrderId=${order.id}`}>
+                {td('returns.new')}
               </Button>
             )}
             {order.confirmedAt && order.status !== 'CANCELLED' && can('invoicing.invoice.write') && (
@@ -297,7 +308,9 @@ export function OrderDetailView({ id, mode }: { id: string; mode: Mode }) {
                   <ul className="space-y-1 text-sm">
                     {order.deliveries.map((d) => (
                       <li key={d.id} className="flex justify-between gap-3">
-                        <span dir="ltr">{d.number}</span>
+                        <Link href={`/sales/deliveries/${d.id}`} dir="ltr" className="hover:text-mod-sales-strong hover:underline">
+                          {d.number}
+                        </Link>
                         <span className="text-slate-500">{f.date(d.deliveredAt)}</span>
                       </li>
                     ))}
