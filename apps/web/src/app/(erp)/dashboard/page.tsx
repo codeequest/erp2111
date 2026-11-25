@@ -10,41 +10,41 @@ import {
   FileText,
   Package,
   Receipt,
+  ReceiptText,
   TrendingUp,
   TriangleAlert,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  NAVIGATION,
-  type ErpModuleKey,
-  type LowStockSummary,
-  type PermissionCode,
-} from '@erp/shared';
+import { NAVIGATION, type DashboardSummary, type ErpModuleKey, type PermissionCode } from '@erp/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useFormat, useLocale, useT, type TKey } from '@/i18n/provider';
 import { DIRECTIONAL_ITEM_ICONS, ITEM_ICONS, MODULE_COLORS, MODULE_ICONS } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
 import { KpiCard } from '@/components/ui/kpi-card';
+import { SalesChart } from '@/components/reports/sales-chart';
 
 type DashKey = TKey<'dashboard'>;
 
+type KpiKey = 'salesToday' | 'salesMonth' | 'receivables' | 'payables' | 'lowStock';
+
 interface Kpi {
-  key: 'salesToday' | 'salesMonth' | 'lowStock' | 'unpaidInvoices';
+  key: KpiKey;
   module: ErpModuleKey;
-  /** Module that will provide the value (for the "not built yet" hint). */
-  source: ErpModuleKey;
   icon: LucideIcon;
+  /** Module permission that makes the figure appear in GET /dashboard/summary */
   permission: PermissionCode;
+  href?: string;
 }
 
-// Values come from GET /api/v1/dashboard/summary once the Dashboard module is built.
 const KPIS: Kpi[] = [
-  { key: 'salesToday', module: 'sales', source: 'sales', icon: TrendingUp, permission: 'sales.order.read' },
-  { key: 'salesMonth', module: 'sales', source: 'sales', icon: CircleDollarSign, permission: 'sales.order.read' },
-  { key: 'lowStock', module: 'inventory', source: 'inventory', icon: TriangleAlert, permission: 'inventory.stock.read' },
-  { key: 'unpaidInvoices', module: 'invoicing', source: 'invoicing', icon: Receipt, permission: 'invoicing.invoice.read' },
+  { key: 'salesToday', module: 'sales', icon: TrendingUp, permission: 'invoicing.invoice.read', href: '/invoicing/invoices' },
+  { key: 'salesMonth', module: 'sales', icon: CircleDollarSign, permission: 'invoicing.invoice.read', href: '/invoicing/invoices' },
+  { key: 'receivables', module: 'invoicing', icon: Receipt, permission: 'invoicing.invoice.read', href: '/invoicing/invoices' },
+  { key: 'payables', module: 'purchasing', icon: ReceiptText, permission: 'invoicing.bill.read', href: '/invoicing/bills' },
+  { key: 'lowStock', module: 'inventory', icon: TriangleAlert, permission: 'inventory.stock.read', href: '/inventory/products?lowStock=1' },
 ];
 
 interface QuickAction {
@@ -75,21 +75,34 @@ export default function DashboardPage() {
   const actions = QUICK_ACTIONS.filter((a) => can(a.permission));
   const firstName = user?.fullName.split(' ')[0] ?? '';
 
-  const showLowStock = can('inventory.stock.read') && can('dashboard.summary.view');
-  const [lowStock, setLowStock] = useState<LowStockSummary | null>(null);
-  const [lowStockLoading, setLowStockLoading] = useState(showLowStock);
+  const canSummary = can('dashboard.summary.view');
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(canSummary);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!showLowStock) return;
-    setLowStockLoading(true);
-    api<LowStockSummary>('/dashboard/low-stock')
-      .then(setLowStock)
-      .catch(() => setLowStock(null))
-      .finally(() => setLowStockLoading(false));
-  }, [showLowStock]);
+    if (!canSummary) return;
+    setLoading(true);
+    api<DashboardSummary>('/dashboard/summary')
+      .then((s) => {
+        setSummary(s);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
+  }, [canSummary]);
 
-  const moduleLabel = (key: ErpModuleKey) => tn.raw(`modules.${key}.label`);
+  const currency = summary?.currency ?? 'USD';
+  const money = (v: string) => f.currency(v, currency);
 
-  function lowStockHint(data: LowStockSummary) {
+  /** % change, one decimal; undefined when there is no base to compare to. */
+  function delta(now?: string, before?: string) {
+    const a = Number(now);
+    const b = Number(before);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return undefined;
+    return Math.round(((a - b) / Math.abs(b)) * 1000) / 10;
+  }
+
+  function lowStockHint(data: NonNullable<DashboardSummary['lowStock']>) {
     if (data.count === 0) return t('kpis.lowStockNone');
     const names = data.items
       .slice(0, 2)
@@ -99,9 +112,67 @@ export default function DashboardPage() {
     return rest > 0 ? t('kpis.lowStockMore', { names, count: rest }) : names;
   }
 
+  function kpiCard(kpi: Kpi) {
+    const props = { module: kpi.module, icon: kpi.icon, label: t(`kpis.${kpi.key}`), href: kpi.href };
+    if (loading) return <KpiCard key={kpi.key} {...props} value="" loading />;
+    const s = failed ? null : summary;
+    const unavailable = (
+      <KpiCard key={kpi.key} {...props} href={undefined} value="—" muted hint={t('kpis.unavailable')} />
+    );
+    if (!s) return unavailable;
+    switch (kpi.key) {
+      case 'salesToday':
+        return s.salesToday == null ? unavailable : (
+          <KpiCard key={kpi.key} {...props} value={money(s.salesToday)} hint={t('kpis.salesTodayHint')} />
+        );
+      case 'salesMonth':
+        return s.salesMonth == null ? unavailable : (
+          <KpiCard
+            key={kpi.key}
+            {...props}
+            value={money(s.salesMonth)}
+            delta={delta(s.salesMonth, s.salesPrevMonthToDate)}
+            hint={t('kpis.salesTodayHint')}
+          />
+        );
+      case 'receivables':
+        return s.receivables == null ? unavailable : (
+          <KpiCard
+            key={kpi.key}
+            {...props}
+            value={money(s.receivables.amount)}
+            hint={t('kpis.openInvoices', { count: s.receivables.count })}
+          />
+        );
+      case 'payables':
+        return s.payables == null ? unavailable : (
+          <KpiCard
+            key={kpi.key}
+            {...props}
+            value={money(s.payables.amount)}
+            hint={t('kpis.openBills', { count: s.payables.count })}
+          />
+        );
+      case 'lowStock':
+        return s.lowStock == null ? unavailable : (
+          <KpiCard
+            key={kpi.key}
+            {...props}
+            value={f.number(s.lowStock.count)}
+            alert={s.lowStock.count > 0}
+            hint={lowStockHint(s.lowStock)}
+          />
+        );
+    }
+  }
+
   // Sentence-case date ("lundi 23 novembre 2026" → "Lundi 23 novembre 2026").
   const today = f.date(new Date(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const todayLabel = today.charAt(0).toLocaleUpperCase(locale) + today.slice(1);
+  const showSales = canSummary && can('invoicing.invoice.read');
+  const showAlerts = canSummary && can('inventory.stock.read');
+  const canReports = can('dashboard.reports.view');
+  const moduleLabel = (key: ErpModuleKey) => tn.raw(`modules.${key}.label`);
 
   return (
     <div className="mx-auto max-w-screen-2xl space-y-8">
@@ -111,37 +182,101 @@ export default function DashboardPage() {
         <p className="mt-1 text-sm text-slate-500">{todayLabel}</p>
       </div>
 
-      {kpis.length > 0 && (
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {kpis.map((kpi) => {
-            const label = t(`kpis.${kpi.key}`);
-            if (kpi.key === 'lowStock' && showLowStock && (lowStock || lowStockLoading)) {
-              return (
-                <KpiCard
-                  key={kpi.key}
-                  module={kpi.module}
-                  icon={kpi.icon}
-                  label={label}
-                  loading={lowStockLoading}
-                  value={lowStock ? f.number(lowStock.count) : ''}
-                  alert={(lowStock?.count ?? 0) > 0}
-                  hint={lowStock ? lowStockHint(lowStock) : undefined}
-                  href="/inventory/products?lowStock=1"
-                />
-              );
-            }
-            return (
-              <KpiCard
-                key={kpi.key}
-                module={kpi.module}
-                icon={kpi.icon}
-                label={label}
-                value="—"
-                muted
-                hint={t('kpis.pendingHint', { module: moduleLabel(kpi.source) })}
+      {canSummary && kpis.length > 0 && (
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{kpis.map((kpi) => kpiCard(kpi))}</section>
+      )}
+
+      {(showSales || showAlerts) && (
+        <section className={clsx('grid gap-6', showSales && showAlerts && 'lg:grid-cols-3')}>
+          {showSales && (
+            <Card className={clsx(showAlerts && 'lg:col-span-2')}>
+              <CardHeader
+                title={t('sales.title')}
+                description={t('sales.description')}
+                actions={
+                  canReports ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      href="/reports?tab=sales-over-time"
+                      icon={ArrowRight}
+                      iconClassName="rtl:rotate-180"
+                    >
+                      {t('sales.viewReports')}
+                    </Button>
+                  ) : undefined
+                }
               />
-            );
-          })}
+              <div className="p-4 md:p-5">
+                {loading || !summary?.salesByDay ? (
+                  <div
+                    className="h-56 animate-pulse rounded-lg bg-slate-100 motion-reduce:animate-none"
+                    aria-busy={loading || undefined}
+                  />
+                ) : (
+                  <SalesChart
+                    points={summary.salesByDay}
+                    granularity="day"
+                    currency={currency}
+                    from={summary.salesByDay[0]?.period ?? summary.today}
+                    to={summary.today}
+                    height={240}
+                  />
+                )}
+              </div>
+            </Card>
+          )}
+          {showAlerts && (
+            <Card>
+              <CardHeader
+                title={t('alerts.title')}
+                description={t('alerts.description')}
+                actions={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    href={canReports ? '/reports?tab=low-stock' : '/inventory/products?lowStock=1'}
+                  >
+                    {t('alerts.viewAll')}
+                  </Button>
+                }
+              />
+              {loading ? (
+                <div className="space-y-3 p-4" aria-busy="true">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="h-10 animate-pulse rounded bg-slate-100 motion-reduce:animate-none" />
+                  ))}
+                </div>
+              ) : !summary?.lowStock?.items.length ? (
+                <p className="p-5 text-sm text-slate-500">{t('alerts.none')}</p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {summary.lowStock.items.map((a) => (
+                    <li key={a.id}>
+                      <Link
+                        href={`/inventory/products/${a.id}`}
+                        className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus md:px-5"
+                      >
+                        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-50 text-amber-800">
+                          <TriangleAlert aria-hidden className="size-4" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-slate-900">{a.name}</span>
+                          <span className="block text-xs text-slate-500">
+                            <span dir="ltr">{a.sku}</span> ·{' '}
+                            {a.lastMoveAt ? t('alerts.lastMove', { date: f.date(a.lastMoveAt) }) : t('alerts.never')}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-end text-sm font-medium text-amber-800 tabular-nums">
+                          {t('alerts.level', { stock: f.qty(a.stockOnHand), min: f.qty(a.minStock), unit: a.unitCode })}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
         </section>
       )}
 
