@@ -9,6 +9,7 @@ import {
   checkAllocations,
   daysPastDue,
   emptyAging,
+  isCalendarDate,
   PaymentRuleError,
   statusAfterPayment,
   AllocatableDocument,
@@ -169,5 +170,13 @@ describe('statement', () => {
       s.openingBalance.add(s.totalInvoiced).sub(s.totalCredited).sub(s.totalPaid).toFixed(2),
     );
     expect(s.closingBalance.toFixed(2)).toBe('1199.00');
+  });
+});
+
+describe('isCalendarDate', () => {
+  it('accepts real days only', () => {
+    expect(['2026-01-01', '2026-12-31', '2028-02-29', '2000-02-29'].every(isCalendarDate)).toBe(true);
+    expect(['2026-02-30', '2026-02-29', '1900-02-29', '2026-13-45', '2026-00-01', '2026-01-00', '2026-1-1', ' 2026-01-01', '', null, 20260101]
+      .some((v) => isCalendarDate(v))).toBe(false);
   });
 });

@@ -17,6 +17,15 @@ type Dec = Prisma.Decimal;
 const ZERO = new Prisma.Decimal(0);
 const DAY = 86_400_000;
 
+/**
+ * True for a real calendar day written YYYY-MM-DD ("2026-02-30" and "2026-13-45" are refused).
+ */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
 /** Statuses a document can be paid in. */
 export const PAYABLE_STATUSES = ['POSTED', 'PARTIALLY_PAID'] as const;
 /** Statuses counted in statements and aging (posted, not cancelled). */
