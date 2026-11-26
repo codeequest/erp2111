@@ -16,11 +16,11 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 | T8 Clients, devis, commandes | feature/sales-orders | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
 | T7 Réceptions et factures fournisseurs | feature/purchasing-receipts-bills | dev-backend + dev-frontend | T5, T6 | fait (fusionné) |
 | T10 Factures clients et avoirs | feature/invoicing-invoices | dev-backend + dev-frontend | T8 | fait (fusionné) |
-| T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | en cours |
-| T11 Paiements, relevés, balance âgée | feature/invoicing-payments | dev-backend + dev-frontend | T7, T10 | en cours |
-| T12 Tableau de bord et rapports | feature/dashboard-reports | dev-backend + dev-frontend | T10 | en cours |
-| QA par vague | – | qa | chaque vague | à faire |
-| Run Docker + captures | – | team leader / qa | tout | à faire |
+| T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | fusionné (56965f0) + boutons fiche commande / menu Retours (2eb1d4b), QA en cours |
+| T11 Paiements, relevés, balance âgée | feature/invoicing-payments | dev-backend + dev-frontend | T7, T10 | fait : fusionné (ddc236b), QA faite, correctifs QA fusionnés (d3bb637) |
+| T12 Tableau de bord et rapports | feature/dashboard-reports | dev-backend + dev-frontend | T10 | fusionné (6dc83e7), QA API faite (conforme, mineurs), QA UI en cours |
+| QA par tâche | – | qa | chaque fusion | T11 faite ; T9 + T12 en cours (sur build Docker) |
+| Run Docker + captures | – | team leader / qa | tout | en cours |
 
 ## Points ouverts consignés
 - T2 : la base partagée contient des données d'essai (société modifiée, logo, TVA 19 % par défaut, taux « VAT 9% T2 »).
@@ -37,3 +37,8 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 - T6 : quantité suggérée = minimum − stock − quantités déjà commandées sur BC ouverts (écart assumé, conservé). Dernier commit UI (078f44d) non revérifié à l'écran. Données d'essai : SUP-00001, MEDI, PO-2026-00001 à 00004.
 - Tests : `sequence.service.spec.ts` (concurrence réelle) a échoué une fois de façon intermittente ; à surveiller.
 - PDF : pas de police arabe dans PdfService (PDF en anglais/français quand l'interface est en arabe).
+- T11 : données d'essai RCPT-2026-00002 (15,00) et RCPT-2026-00003 (5,00) pour T8-C1 (non supprimables). Pas de bouton « Enregistrer un paiement » sur les fiches facture (fichiers T10/achats). Paiement fournisseur et compte sans droit non vérifiés à l'écran par le dev.
+- T11 QA (docs/captures/t11/, 19 PNG) : majeur dates impossibles -> 500 (corrigé dans d3bb637) ; mineurs : 2026-02-30 accepté, dateFrom > dateTo -> 200 vide, libellés PDF tronqués, xlsx arabe non RTL (corrigés dans d3bb637) ; date de paiement future acceptée (RCPT-2030-00001 créé, séquence 2030 ouverte) : règle à trancher par le client ; titre d'onglet « ERP » partout (shell). Données QA : client QA-T11-C1, fournisseur QA-T11-S1, INV-2026-00008..00011, BILL-2026-00003, RCPT-2026-00004..00012, PAY-2026-00002/00003, rôles « QA-T11 … », comptes qa-t11-lecture@erp.local / qa-t11-aucun@erp.local (QaT11pass!).
+- T12 : rôle Admin complété par `pnpm run prisma:seed` (dashboard.reports.view) ; à relancer sur toute nouvelle base (Docker). Mineurs : « CA: » sans espace insécable en fr, espace vide sous le graphique du dashboard en grand écran.
+- T9 : pas de brouillon (livraison/retour validés à l'enregistrement, conformément au contrat) ; pas de PDF de retour. Données d'essai : SO-2026-00005, DN-2026-00003..00005, RET-2026-00002..00004, INV-2026-00006, CN-2026-00003.
+- Après chaque fusion touchant packages/shared : `pnpm --filter @erp/shared build` avant de lancer l'API.
