@@ -21,6 +21,11 @@ describe('visualOrder (right-to-left lines)', () => {
     expect(visualOrder(['صفحة', '2', '/', '5'])).toEqual(['2', '/', '5', 'صفحة']);
     expect(visualOrder(['1', '234.50', 'TND'])).toEqual(['1', '234.50', 'TND']);
   });
+
+  it('mirrors brackets in right-to-left words only', () => {
+    expect(visualOrder(['استلمه', '(الاسم،', 'الإمضاء):'])).toEqual(['الإمضاء(:', ')الاسم،', 'استلمه']);
+    expect(visualOrder(['الحالة', '(50%)'])).toEqual(['(50%)', 'الحالة']);
+  });
 });
 
 describe('PdfService right-to-left', () => {

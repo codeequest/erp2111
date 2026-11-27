@@ -28,13 +28,17 @@ const ARABIC = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 const ARABIC_ALL = /[֐-ࣿיִ-﷿ﹰ-﻿]/g;
 const STRONG_LTR = /[A-Za-z0-9À-ɏ]/;
 
+/** Paired characters drawn mirrored in a right-to-left word (fontkit reverses the glyphs but does not mirror them). */
+const MIRROR: Record<string, string> = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<', '«': '»', '»': '«' };
+const mirror = (word: string) => word.replace(/[()[\]{}<>«»]/g, (c) => MIRROR[c]);
+
 type Dir = 'R' | 'L' | 'N';
 const dirOf = (word: string): Dir => (ARABIC.test(word) ? 'R' : STRONG_LTR.test(word) ? 'L' : 'N');
 
 /**
  * Words of one line (logical order) -> visual order, left to right, for a right-to-left line.
  * Latin / number words that follow each other (with neutral words between them) stay in their
- * own order; everything else is reversed. Exported for tests.
+ * own order; everything else is reversed, with its brackets mirrored. Exported for tests.
  */
 export function visualOrder(words: string[]): string[] {
   const dirs = words.map(dirOf);
@@ -56,7 +60,7 @@ export function visualOrder(words: string[]): string[] {
       continue;
     }
     run = null;
-    items.push([words[i]]);
+    items.push([mirror(words[i])]);
   }
   return items.reverse().flat();
 }
