@@ -6,6 +6,7 @@ import type { PaymentErrorCode, PaymentPartnerOption, PaymentPartnerType } from 
 import { Field, Input, Select, Spinner, StatusBadge, type BadgeTone } from '@/components/ui';
 import { useFormat, useT } from '@/i18n';
 import { api, ApiRequestError } from '@/lib/api';
+import { useApiText } from '@/lib/api-text';
 
 const CODES: PaymentErrorCode[] = [
   'DOCUMENT_NOT_OPEN',
@@ -19,6 +20,7 @@ const CODES: PaymentErrorCode[] = [
 /** API error → sentence in the current language. */
 export function usePaymentError() {
   const tc = useT('common');
+  const apiText = useApiText();
   const t = useT('payments');
   return useCallback(
     (e: unknown): string => {
@@ -28,14 +30,14 @@ export function usePaymentError() {
         if (e.status === 401) return tc('errors.unauthorized');
         if (e.status === 403) return tc('errors.forbidden');
         if (e.status === 404) return tc('errors.notFound');
-        if (e.status === 409) return e.message || tc('errors.conflict');
+        if (e.status === 409) return apiText(e, tc('errors.conflict'));
         if (e.status >= 500) return tc('errors.generic');
-        return e.message || tc('errors.validation');
+        return apiText(e, tc('errors.validation'));
       }
       if (e instanceof TypeError) return tc('errors.network');
       return tc('errors.generic');
     },
-    [tc, t],
+    [tc, t, apiText],
   );
 }
 

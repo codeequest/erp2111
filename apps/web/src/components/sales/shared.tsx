@@ -5,6 +5,7 @@ import type { SalesOrderStatus } from '@erp/shared';
 import { StatusBadge, type BadgeTone } from '@/components/ui';
 import { useT } from '@/i18n';
 import { ApiRequestError } from '@/lib/api';
+import { useApiText } from '@/lib/api-text';
 
 const TONE: Record<SalesOrderStatus, BadgeTone> = {
   QUOTATION: 'neutral',
@@ -25,20 +26,21 @@ export function SalesStatusBadge({ status }: { status: SalesOrderStatus }) {
  */
 export function useSalesError() {
   const tc = useT('common');
+  const apiText = useApiText();
   return useCallback(
     (e: unknown, conflict?: string): string => {
       if (e instanceof ApiRequestError) {
         if (e.status === 401) return tc('errors.unauthorized');
         if (e.status === 403) return tc('errors.forbidden');
         if (e.status === 404) return tc('errors.notFound');
-        if (e.status === 409) return conflict ?? e.message ?? tc('errors.conflict');
+        if (e.status === 409) return conflict ?? apiText(e, tc('errors.conflict'));
         if (e.status >= 500) return tc('errors.generic');
-        return e.message || tc('errors.validation');
+        return apiText(e, tc('errors.validation'));
       }
       if (e instanceof TypeError) return tc('errors.network');
       return tc('errors.generic');
     },
-    [tc],
+    [tc, apiText],
   );
 }
 

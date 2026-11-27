@@ -7,6 +7,7 @@ import type { RefWarehouse, StockLevelPage, StockLevelRow, StockMoveTypeCode } f
 import { Input, StatusBadge, type BadgeTone } from '@/components/ui';
 import { useFormat, useT } from '@/i18n';
 import { ApiRequestError, api } from '@/lib/api';
+import { useApiText } from '@/lib/api-text';
 
 /**
  * Building blocks shared by the stock screens (levels, ledger, adjustments, transfers, opening).
@@ -19,6 +20,7 @@ import { ApiRequestError, api } from '@/lib/api';
 
 export function useStockErrorText() {
   const tc = useT('common');
+  const apiText = useApiText();
   const t = useT('stock');
   return useCallback(
     (e: unknown): string => {
@@ -29,12 +31,12 @@ export function useStockErrorText() {
         if (e.status === 422) return `${t('errors.insufficient')} — ${e.message}`;
         if (e.status === 413) return tc('errors.validation');
         if (e.status >= 500) return tc('errors.generic');
-        return e.message || tc('errors.validation');
+        return apiText(e, tc('errors.validation'));
       }
       if (e instanceof TypeError) return tc('errors.network');
       return tc('errors.generic');
     },
-    [t, tc],
+    [t, tc, apiText],
   );
 }
 

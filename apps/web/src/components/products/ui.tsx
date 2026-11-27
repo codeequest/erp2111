@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { StatusBadge } from '@/components/ui';
 import { useT } from '@/i18n';
 import { ApiRequestError } from '@/lib/api';
+import { useApiText } from '@/lib/api-text';
 
 /** Small building blocks shared by the product screens. */
 
@@ -18,6 +19,7 @@ export function ActiveBadge({ active }: { active: boolean }) {
  */
 export function useErrorText() {
   const tc = useT('common');
+  const apiText = useApiText();
   const t = useT('products');
   return useCallback(
     (e: unknown): string => {
@@ -28,12 +30,12 @@ export function useErrorText() {
         if (e.status === 409) return t('errors.duplicate');
         if (e.status === 413) return t('errors.tooLarge');
         if (e.status >= 500) return tc('errors.generic');
-        return e.message || tc('errors.validation');
+        return apiText(e, tc('errors.validation'));
       }
       if (e instanceof TypeError) return tc('errors.network');
       return tc('errors.generic');
     },
-    [t, tc],
+    [t, tc, apiText],
   );
 }
 
