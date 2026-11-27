@@ -16,11 +16,12 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 | T8 Clients, devis, commandes | feature/sales-orders | dev-backend + dev-frontend | vague 1 | fait (fusionné) |
 | T7 Réceptions et factures fournisseurs | feature/purchasing-receipts-bills | dev-backend + dev-frontend | T5, T6 | fait (fusionné) |
 | T10 Factures clients et avoirs | feature/invoicing-invoices | dev-backend + dev-frontend | T8 | fait (fusionné) |
-| T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | fusionné (56965f0) + boutons fiche commande / menu Retours (2eb1d4b), QA en cours |
+| T9 Livraisons et retours | feature/sales-deliveries-returns | dev-backend + dev-frontend | T5, T8, T10 | fait : fusionné (56965f0, 2eb1d4b), QA écran faite sur Docker le 2026-11-27 |
 | T11 Paiements, relevés, balance âgée | feature/invoicing-payments | dev-backend + dev-frontend | T7, T10 | fait : fusionné (ddc236b), QA faite, correctifs QA fusionnés (d3bb637) |
-| T12 Tableau de bord et rapports | feature/dashboard-reports | dev-backend + dev-frontend | T10 | fusionné (6dc83e7), QA API faite (conforme, mineurs), QA UI en cours |
-| QA par tâche | – | qa | chaque fusion | T11 faite ; T9 + T12 en cours (sur build Docker) |
-| Run Docker + captures | – | team leader / qa | tout | en cours |
+| T12 Tableau de bord et rapports | feature/dashboard-reports | dev-backend + dev-frontend | T10 | fait : fusionné (6dc83e7), QA API + écran faites (2026-11-27) |
+| QA par tâche | – | qa | chaque fusion | faite pour toutes les tâches |
+| Run Docker + captures | – | team leader / qa | tout | fait : image reconstruite le 2026-11-27, 29 captures dans docs/captures/final/ |
+| Correctifs finaux (paiements, onglets, titres) | fix/qa-final | team leader | tout | fusionné (3e9cac9) |
 
 ## Points ouverts consignés
 - T2 : la base partagée contient des données d'essai (société modifiée, logo, TVA 19 % par défaut, taux « VAT 9% T2 »).
@@ -42,3 +43,16 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 - T12 : rôle Admin complété par `pnpm run prisma:seed` (dashboard.reports.view) ; à relancer sur toute nouvelle base (Docker). Mineurs : « CA: » sans espace insécable en fr, espace vide sous le graphique du dashboard en grand écran.
 - T9 : pas de brouillon (livraison/retour validés à l'enregistrement, conformément au contrat) ; pas de PDF de retour. Données d'essai : SO-2026-00005, DN-2026-00003..00005, RET-2026-00002..00004, INV-2026-00006, CN-2026-00003.
 - Après chaque fusion touchant packages/shared : `pnpm --filter @erp/shared build` avant de lancer l'API.
+
+## Décisions client (2026-11-27)
+- Paiements : uniquement **espèces (sur place)** ou **virement bancaire** pour tout nouveau paiement. Les autres modes (chèque, carte, autre) restent lisibles sur les anciens enregistrements et dans le filtre de la liste, mais sont refusés à la création (400).
+- Date de paiement future refusée (400), tolérance d'un jour sur l'UTC pour l'heure locale. Le formulaire bloque aussi la saisie (max = aujourd'hui).
+- Bouton « Enregistrer un paiement » ajouté sur les factures clients et fournisseurs validées avec un reste dû : formulaire pré-rempli (partenaire, montant = reste dû, affectation sur la facture).
+- Titre d'onglet = titre de la page (« INV-2026-00008 · ERP »). Barre de défilement parasite des onglets corrigée. « CA : » avec espace insécable en français.
+
+## Contrôle final (2026-11-27, Docker 3000/4000)
+- API : CHEQUE/CARD refusés (400), date future refusée (400), CASH et BANK_TRANSFER acceptés, filtre CHEQUE de la liste toujours valide.
+- Écran : bouton « Enregistrer un paiement » sur INV-2026-00008 → formulaire pré-rempli (client QA-T11-C1, 108,89, affecté à la facture), seuls « Espèces (sur place) » et « Virement » proposés, date max = aujourd'hui.
+- Tableau de bord, rapports, livraisons, retours, paiements : fr/ar × 1366/360 px, aucune erreur JS ni 5xx, aucun débordement horizontal, RTL correct.
+- Titre d'onglet du tableau de bord ajouté après le contrôle (commit suivant, typecheck vert) : visible à la prochaine reconstruction Docker.
+- Restent ouverts : PDF en arabe (police + RTL), données d'essai à nettoyer (accord client requis), erreurs 400 de l'API non traduites, tests automatisés web.
