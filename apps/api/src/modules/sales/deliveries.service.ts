@@ -311,7 +311,7 @@ export class DeliveriesService {
   async pdfFile(id: string, lang: PdfLang): Promise<{ buffer: Buffer; filename: string }> {
     const d = await this.load(this.prisma, id);
     const spec = buildDeliveryPdf(d, lang);
-    const buffer = await this.pdf.businessDocument(spec, { labels: spec.pageLabels });
+    const buffer = await this.pdf.businessDocument(spec, { labels: spec.pageLabels, rtl: lang === 'ar' });
     return { buffer, filename: `${d.number}.pdf` };
   }
 

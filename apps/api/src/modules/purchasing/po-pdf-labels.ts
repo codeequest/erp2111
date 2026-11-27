@@ -28,7 +28,7 @@ export interface PoPdfLabels {
   page: string;
 }
 
-export const PO_PDF_LABELS: Record<'en' | 'fr', PoPdfLabels> = {
+export const PO_PDF_LABELS: Record<'en' | 'fr' | 'ar', PoPdfLabels> = {
   en: {
     title: 'PURCHASE ORDER',
     number: 'No.',
@@ -92,5 +92,37 @@ export const PO_PDF_LABELS: Record<'en' | 'fr', PoPdfLabels> = {
     total: 'Total TTC',
     notes: 'Notes',
     page: 'Page',
+  },
+  ar: {
+    title: 'أمر شراء',
+    number: 'الرقم',
+    date: 'التاريخ',
+    status: 'الحالة',
+    statuses: {
+      DRAFT: 'مسودة',
+      CONFIRMED: 'مؤكد',
+      PARTIALLY_RECEIVED: 'مستلم جزئيًا',
+      RECEIVED: 'مستلم',
+      CANCELLED: 'ملغى',
+    },
+    expectedDate: 'التسليم المتوقع',
+    deliverTo: 'التسليم إلى',
+    paymentTerms: 'شروط الدفع',
+    days: (n) => `${n} يوم`,
+    supplier: 'المورد',
+    taxId: 'المعرف الجبائي',
+    sku: 'المرجع',
+    description: 'البيان',
+    unit: 'الوحدة',
+    qty: 'الكمية',
+    unitPrice: 'سعر الوحدة',
+    discount: 'الخصم',
+    tax: 'الضريبة',
+    lineTotal: 'المبلغ دون ضريبة',
+    subtotal: 'المجموع دون ضريبة',
+    taxTotal: 'الضريبة',
+    total: 'المجموع شامل الضريبة',
+    notes: 'ملاحظات',
+    page: 'صفحة',
   },
 };

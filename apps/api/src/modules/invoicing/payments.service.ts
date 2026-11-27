@@ -447,9 +447,10 @@ export class PaymentsService {
   async statementPdf(q: StatementQueryDto): Promise<{ buffer: Buffer; filename: string }> {
     const s = await this.statement(q);
     const lang: ExportLang = q.lang ?? 'en';
-    const L = labels(lang === 'ar' ? 'en' : lang);
+    const L = labels(lang);
     const buffer = await this.pdf.render(`${L.statement} ${s.partner.code}`, drawStatement(s, lang), {
       labels: { page: L.page, taxId: L.taxId },
+      rtl: lang === 'ar',
     });
     return { buffer, filename: `statement-${s.partner.code}-${s.dateFrom}-${s.dateTo}.pdf` };
   }

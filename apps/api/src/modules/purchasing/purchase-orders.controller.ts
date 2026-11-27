@@ -105,7 +105,7 @@ export class PurchaseOrdersController {
   @Get(':id/pdf')
   @RequirePermissions('purchasing.order.read')
   @ApiProduces('application/pdf')
-  @ApiOperation({ summary: 'Download the purchase order PDF (lang=en|fr|ar, ar prints in French)' })
+  @ApiOperation({ summary: 'Download the purchase order PDF (lang=en|fr|ar, ar prints right to left)' })
   async getPdf(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: PoPdfQueryDto,

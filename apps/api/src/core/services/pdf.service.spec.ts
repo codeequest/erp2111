@@ -33,9 +33,10 @@ describe('PdfService', () => {
     expect(pageCount(pdf)).toBe(1);
   });
 
-  it('replaces characters the built-in fonts cannot print', () => {
+  it('replaces characters the PDF fonts cannot print (Arabic is kept for RTL documents)', () => {
     expect(pdfSafe('Café € — ok')).toBe('Café € — ok');
-    expect(pdfSafe('شركة')).toBe('????');
+    expect(pdfSafe('شركة')).toBe('شركة');
+    expect(pdfSafe('漢字')).toBe('??');
     expect(pdfSafe(null)).toBe('');
     expect(pdfSafe(12)).toBe('12');
   });

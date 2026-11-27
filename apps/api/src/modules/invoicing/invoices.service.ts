@@ -698,7 +698,7 @@ export class InvoiceService {
   async pdfFile(id: string, lang: InvoicePdfLang): Promise<{ buffer: Buffer; filename: string }> {
     const inv = await this.load(this.prisma, id);
     const spec = buildInvoicePdf(inv, lang);
-    const buffer = await this.pdf.businessDocument(spec, { labels: spec.pageLabels });
+    const buffer = await this.pdf.businessDocument(spec, { labels: spec.pageLabels, rtl: lang === 'ar' });
     return { buffer, filename: `${inv.number}.pdf` };
   }
 

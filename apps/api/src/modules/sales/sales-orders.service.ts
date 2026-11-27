@@ -411,7 +411,7 @@ export class SalesOrdersService {
     const order = await this.load(this.prisma, id);
     const company = await this.prisma.companySettings.findUnique({ where: { id: 1 } });
     const spec = buildSalesOrderPdf(order, company?.currency ?? 'USD', lang);
-    const buffer = await this.pdf.businessDocument(spec, { labels: spec.pageLabels });
+    const buffer = await this.pdf.businessDocument(spec, { labels: spec.pageLabels, rtl: lang === 'ar' });
     return { buffer, filename: `${order.number}.pdf` };
   }
 

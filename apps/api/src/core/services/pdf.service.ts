@@ -15,8 +15,10 @@
  *   PdfService.send(res, buffer, filename, inline = true): writes the HTTP response
  *     (use with @Res() res: Response).
  *
- * Limitation: built-in Helvetica (WinAnsi) only. Characters outside Latin-1 (Arabic, etc.)
- * are replaced by "?" — embedding an Arabic font with shaping / RTL is out of scope.
+ * Languages: left-to-right documents use the built-in Helvetica (WinAnsi; Arabic letters and
+ * other characters outside Latin-1 print as "?"). With `rtl: true` (Arabic) the document uses the
+ * embedded Amiri font and a mirrored, right-to-left layout (see pdf-rtl.ts): callers keep
+ * placing their blocks left to right and pass translated labels.
  * The logo is embedded only when it is PNG or JPEG (the upload accepts only those).
  */
 import { Injectable } from '@nestjs/common';
@@ -26,6 +28,7 @@ import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import { PrismaService } from '../../prisma/prisma.service';
 import { companyLogoDir, LOGO_FILE_PATTERN } from './company-files';
+import { installLatinOnly, installRtl } from './pdf-rtl';
 
 export type PdfDoc = PDFKit.PDFDocument;
 
@@ -51,6 +54,8 @@ export interface PdfRenderOptions {
   labels?: Partial<PdfLabels>;
   /** Overrides the company read from the database (tests, previews). */
   company?: PdfCompany;
+  /** Arabic document: embedded Arabic font, right-to-left layout. */
+  rtl?: boolean;
 }
 
 export interface PdfContext {
@@ -64,6 +69,8 @@ export interface PdfContext {
   bottom: number;
   /** Adds a page when fewer than `height` points remain. Returns true when a page was added. */
   ensureSpace(height: number): boolean;
+  /** Right-to-left document (layout mirrored by the service). */
+  rtl: boolean;
 }
 
 export type PdfDraw = (doc: PdfDoc, ctx: PdfContext) => void | Promise<void>;
@@ -108,14 +115,22 @@ const DEFAULT_LABELS: PdfLabels = { page: 'Page', taxId: 'Tax ID' };
 /** WinAnsi extras above U+00FF that the built-in fonts can print. */
 const WIN_ANSI_EXTRAS = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
 
-/** Replaces characters the built-in WinAnsi fonts cannot print. Exported for tests. */
+/** Arabic letters are kept: printed by RTL documents, turned into "?" by the others. */
+const isArabic = (c: number) => (c >= 0x0590 && c <= 0x08ff) || (c >= 0xfb1d && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff);
+
+/** Replaces characters the PDF fonts cannot print. Exported for tests. */
 export function pdfSafe(text: string | number | null | undefined): string {
   if (text === null || text === undefined) return '';
   let out = '';
   for (const ch of String(text)) {
     const c = ch.codePointAt(0)!;
     const ok =
-      c === 10 || c === 9 || (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || WIN_ANSI_EXTRAS.has(ch);
+      c === 10 ||
+      c === 9 ||
+      (c >= 0x20 && c <= 0x7e) ||
+      (c >= 0xa0 && c <= 0xff) ||
+      WIN_ANSI_EXTRAS.has(ch) ||
+      isArabic(c);
     out += ok ? ch : '?';
   }
   return out;
@@ -146,6 +161,9 @@ export class PdfService {
       bufferPages: true,
       info: { Title: pdfSafe(title), Author: pdfSafe(company.name) },
     });
+    const rtl = !!opts.rtl;
+    if (rtl) installRtl(doc, { left: MARGIN, right: doc.page.width - MARGIN });
+    else installLatinOnly(doc);
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     const done = new Promise<Buffer>((resolve, reject) => {
@@ -166,6 +184,7 @@ export class PdfService {
         doc.addPage();
         return true;
       },
+      rtl,
     };
 
     doc.font('Helvetica').fontSize(10).fillColor('black');
@@ -179,7 +198,7 @@ export class PdfService {
     const range = doc.bufferedPageRange();
     for (let i = 0; i < range.count; i++) {
       doc.switchToPage(range.start + i);
-      this.drawHeader(doc, company, labels);
+      this.drawHeader(doc, company, labels, rtl);
       this.drawFooter(doc, company, labels, i + 1, range.count);
     }
     doc.end();
@@ -223,12 +242,13 @@ export class PdfService {
     };
   }
 
-  private drawHeader(doc: PdfDoc, c: PdfCompany, labels: PdfLabels) {
+  private drawHeader(doc: PdfDoc, c: PdfCompany, labels: PdfLabels, rtl = false) {
     const right = doc.page.width - MARGIN;
     let textLeft = MARGIN;
     if (c.logoPath) {
       try {
-        doc.image(c.logoPath, MARGIN, HEADER_TOP, { fit: [130, 70] });
+        // Images are not mirrored by the RTL layout: put the logo on the right in Arabic.
+        doc.image(c.logoPath, rtl ? right - 130 : MARGIN, HEADER_TOP, rtl ? { fit: [130, 70], align: 'right' } : { fit: [130, 70] });
         textLeft = MARGIN + 150;
       } catch {
         // Unreadable image: print the header without it.

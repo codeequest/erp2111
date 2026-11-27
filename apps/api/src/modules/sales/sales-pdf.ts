@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { PdfBusinessDocumentSpec, PdfLabels } from '../../core/services/pdf.service';
 import type { OrderWithDetail } from './sales-orders.service';
 
-/** The PDF font has no Arabic glyphs: Arabic requests print in English. */
+/** Arabic prints right to left with the embedded Arabic font (PdfService rtl). */
 export type PdfLang = 'en' | 'fr' | 'ar';
 
 const LABELS = {
@@ -60,6 +60,33 @@ const LABELS = {
     page: 'Page',
     cancelled: 'ANNULÉ',
   },
+  ar: {
+    quotation: 'عرض سعر',
+    order: 'طلب عميل',
+    number: 'الرقم',
+    date: 'التاريخ',
+    validUntil: 'صالح حتى',
+    quotationNo: 'عرض السعر',
+    warehouse: 'المستودع',
+    status: 'الحالة',
+    customer: 'العميل',
+    taxId: 'المعرف الجبائي',
+    sku: 'المرجع',
+    product: 'المنتج',
+    qty: 'الكمية',
+    unit: 'الوحدة',
+    price: 'سعر الوحدة',
+    discount: 'الخصم %',
+    tax: 'الضريبة %',
+    total: 'المجموع',
+    subtotal: 'المجموع الفرعي',
+    discountTotal: 'الخصم',
+    taxTotal: 'الضريبة',
+    grandTotal: 'المجموع شامل الضريبة',
+    notes: 'ملاحظات',
+    page: 'صفحة',
+    cancelled: 'ملغى',
+  },
 } as const;
 
 const fmt = (v: Prisma.Decimal, dp = 2) => v.toFixed(dp).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -70,7 +97,7 @@ export function buildSalesOrderPdf(
   currency: string,
   lang: PdfLang,
 ): PdfBusinessDocumentSpec & { pageLabels: Partial<PdfLabels> } {
-  const L = LABELS[lang === 'fr' ? 'fr' : 'en'];
+  const L = LABELS[lang];
   const isQuotation = !o.confirmedAt;
   const fields: { label: string; value: string }[] = [];
   if (isQuotation && o.validUntil) fields.push({ label: L.validUntil, value: o.validUntil.toISOString().slice(0, 10) });

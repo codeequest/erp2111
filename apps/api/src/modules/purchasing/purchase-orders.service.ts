@@ -308,8 +308,7 @@ export class PurchaseOrdersService {
       select: { currency: true },
     });
     const currency = settings?.currency ?? '';
-    // The built-in PDF font cannot print Arabic: Arabic users get the French document.
-    const L = PO_PDF_LABELS[lang === 'en' ? 'en' : 'fr'];
+    const L = PO_PDF_LABELS[lang];
     const detail = toPoDetail(po);
     const money = (v: string) => `${v}${currency ? ` ${currency}` : ''}`;
 
@@ -369,7 +368,7 @@ export class PurchaseOrdersService {
         notesLabel: L.notes,
         notes: po.notes,
       },
-      { labels: { page: L.page, taxId: L.taxId } },
+      { labels: { page: L.page, taxId: L.taxId }, rtl: lang === 'ar' },
     );
     return { buffer, filename: `${po.number}.pdf` };
   }

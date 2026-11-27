@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { PdfBusinessDocumentSpec, PdfLabels } from '../../core/services/pdf.service';
 import type { InvoiceWithDetail } from './invoices.service';
 
-/** The PDF font has no Arabic glyphs: Arabic requests print in English. */
+/** Arabic prints right to left with the embedded Arabic font (PdfService rtl). */
 export type InvoicePdfLang = 'en' | 'fr' | 'ar';
 
 const LABELS = {
@@ -66,6 +66,36 @@ const LABELS = {
     notes: 'Notes',
     page: 'Page',
   },
+  ar: {
+    invoice: 'فاتورة',
+    creditNote: 'إشعار دائن',
+    draft: 'مسودة',
+    number: 'الرقم',
+    date: 'التاريخ',
+    dueDate: 'تاريخ الاستحقاق',
+    order: 'طلب العميل',
+    originalInvoice: 'تصحيح للفاتورة',
+    status: 'الحالة',
+    cancelled: 'ملغاة',
+    customer: 'العميل',
+    taxId: 'المعرف الجبائي',
+    sku: 'المرجع',
+    description: 'البيان',
+    qty: 'الكمية',
+    unit: 'الوحدة',
+    price: 'سعر الوحدة',
+    discount: 'الخصم %',
+    tax: 'الضريبة %',
+    total: 'المجموع',
+    subtotal: 'المجموع الفرعي',
+    discountTotal: 'الخصم',
+    taxTotal: 'الضريبة',
+    grandTotal: 'المجموع شامل الضريبة',
+    paid: 'المدفوع',
+    due: 'المبلغ المتبقي',
+    notes: 'ملاحظات',
+    page: 'صفحة',
+  },
 } as const;
 
 const fmt = (v: Prisma.Decimal, dp = 2) => v.toFixed(dp).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -75,7 +105,7 @@ export function buildInvoicePdf(
   i: InvoiceWithDetail,
   lang: InvoicePdfLang,
 ): PdfBusinessDocumentSpec & { pageLabels: Partial<PdfLabels> } {
-  const L = LABELS[lang === 'fr' ? 'fr' : 'en'];
+  const L = LABELS[lang];
   const cur = i.currency;
   const isCredit = i.type === 'CUSTOMER_CREDIT_NOTE';
   const fields: { label: string; value: string }[] = [];

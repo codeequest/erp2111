@@ -38,16 +38,33 @@ const LABELS = {
     taxId: 'N° fiscal',
     received: 'Reçu par (nom, date, signature)',
   },
+  ar: {
+    title: 'سند تسليم',
+    number: 'الرقم',
+    date: 'التاريخ',
+    order: 'طلب العميل',
+    warehouse: 'المستودع',
+    customer: 'التسليم إلى',
+    sku: 'المرجع',
+    product: 'المنتج',
+    qty: 'الكمية',
+    unit: 'الوحدة',
+    baseQty: 'الكمية بالوحدة الأساسية',
+    notes: 'ملاحظات',
+    page: 'صفحة',
+    taxId: 'المعرف الجبائي',
+    received: 'استلمه (الاسم، التاريخ، الإمضاء)',
+  },
 } as const;
 
 const qty = (v: { toDecimalPlaces(n: number): { toString(): string } }) => v.toDecimalPlaces(4).toString();
 
-/** Delivery note: quantities only, no prices. The PDF font has no Arabic glyphs: Arabic prints in English. */
+/** Delivery note: quantities only, no prices. Arabic prints right to left. */
 export function buildDeliveryPdf(
   d: DeliveryWithDetail,
   lang: PdfLang,
 ): PdfBusinessDocumentSpec & { pageLabels: Partial<PdfLabels> } {
-  const L = LABELS[lang === 'fr' ? 'fr' : 'en'];
+  const L = LABELS[lang];
   const c = d.salesOrder.customer;
   const notes = [d.notes, `${L.received}:\n\n______________________________`].filter(Boolean).join('\n\n');
   return {

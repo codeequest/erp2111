@@ -1,7 +1,6 @@
 /**
  * Labels and layouts of the payment exports (Excel list, statement PDF / Excel, aging Excel).
- * Excel files are written in the requested language; PDFs print Arabic requests in English
- * (the PDF font has no Arabic glyphs).
+ * Excel files and PDFs are written in the requested language (Arabic PDFs right to left).
  */
 import type { PaymentAgingReport, PaymentListItem, PaymentStatement } from '@erp/shared';
 import type { PdfContext, PdfDoc } from '../../core/services/pdf.service';
@@ -178,10 +177,10 @@ export function agingSheet(r: PaymentAgingReport, lang: ExportLang): WorkbookShe
 
 /** Statement body for PdfService.render. Amounts printed with 2 decimals, dates YYYY-MM-DD. */
 export function drawStatement(s: PaymentStatement, lang: ExportLang) {
-  const L = labels(lang === 'ar' ? 'en' : lang);
+  const L = labels(lang);
   return (doc: PdfDoc, ctx: PdfContext) => {
     const fmt = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    doc.font('Helvetica-Bold').fontSize(16).text(s.partnerType === 'customer' ? L.customerStatement : L.supplierStatement, ctx.left, ctx.top);
+    doc.font('Helvetica-Bold').fontSize(16).text(s.partnerType === 'customer' ? L.customerStatement : L.supplierStatement, ctx.left, ctx.top, { width: ctx.width });
     doc.font('Helvetica').fontSize(10).moveDown(0.3);
     doc.text(pdfSafe(`${L.period}: ${s.dateFrom} - ${s.dateTo}    ${L.currency}: ${s.currency}`));
     doc.moveDown(0.8);
