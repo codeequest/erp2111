@@ -55,4 +55,8 @@ Statuts : `à faire`, `en cours`, `à contrôler`, `fait`.
 - Écran : bouton « Enregistrer un paiement » sur INV-2026-00008 → formulaire pré-rempli (client QA-T11-C1, 108,89, affecté à la facture), seuls « Espèces (sur place) » et « Virement » proposés, date max = aujourd'hui.
 - Tableau de bord, rapports, livraisons, retours, paiements : fr/ar × 1366/360 px, aucune erreur JS ni 5xx, aucun débordement horizontal, RTL correct.
 - Titre d'onglet du tableau de bord ajouté après le contrôle (commit suivant, typecheck vert) : visible à la prochaine reconstruction Docker.
-- Restent ouverts : PDF en arabe (police + RTL), données d'essai à nettoyer (accord client requis), erreurs 400 de l'API non traduites, tests automatisés web.
+- Restent ouverts : données d'essai à nettoyer (accord client requis), tests automatisés web.
+
+## Finitions (2026-11-27, après le contrôle)
+- Erreurs de l'API traduites en fr/ar côté web (`apps/web/src/i18n/api-errors.ts`, hook `useApiText`) : phrases connues + modèles « <champ> must be … » ; message inconnu = texte générique + détail anglais.
+- PDF en arabe : police Amiri (OFL, `apps/api/assets/fonts/`), mise en page miroir et ordre bidi mot par mot (`pdf-rtl.ts`), libellés arabes pour facture/avoir, devis/commande, bon de livraison, bon de commande, relevé. Vérifiés sur Docker (captures du rendu : facture, relevé, bon de livraison). Les PDF fr/en sont inchangés (Helvetica).
