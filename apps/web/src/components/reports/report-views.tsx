@@ -13,7 +13,7 @@ import type {
   ReportTopProducts,
 } from '@erp/shared';
 import { Card, CardHeader, DataTable, EmptyState, type DataTableColumn, type SortState } from '@/components/ui';
-import { useFormat, useT, type TFunction } from '@/i18n/provider';
+import { useFormat, useLocale, useT, type TFunction } from '@/i18n/provider';
 import { SalesChart } from './sales-chart';
 
 const linkClass =
@@ -70,20 +70,23 @@ function Signed({ value, currency }: { value: string; currency: string }) {
 function TotalsRow({ totals, currency, span }: { totals: ReportProfitRow; currency: string; span: number }) {
   const t = useT('reports');
   const f = useFormat();
+  const { locale } = useLocale();
+  // French typography: non-breaking space before the colon ("CA : 1 200,00").
+  const colon = locale === 'fr' ? ' :' : ':';
   return (
     <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-slate-200 bg-slate-50/60 px-4 py-3 text-sm tabular-nums">
       <span className="font-semibold text-slate-900">{t('total')}</span>
       <span>
-        {t('cols.revenue')}: <strong>{f.currency(totals.revenue, currency)}</strong>
+        {t('cols.revenue')}{colon} <strong>{f.currency(totals.revenue, currency)}</strong>
       </span>
       <span>
-        {t('cols.cost')}: <strong>{f.currency(totals.cost, currency)}</strong>
+        {t('cols.cost')}{colon} <strong>{f.currency(totals.cost, currency)}</strong>
       </span>
       <span>
         {t('cols.profit')}: <strong className={clsx(Number(totals.profit) < 0 && 'text-red-700')}>{f.currency(totals.profit, currency)}</strong>
       </span>
       <span>
-        {t('cols.margin')}: <strong>{totals.marginPct == null ? '—' : f.percent(totals.marginPct, true)}</strong>
+        {t('cols.margin')}{colon} <strong>{totals.marginPct == null ? '—' : f.percent(totals.marginPct, true)}</strong>
       </span>
     </div>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { ChevronRight } from 'lucide-react';
@@ -99,6 +100,12 @@ export function PageHeader({
   titleLtr,
   className,
 }: PageHeaderProps) {
+  // Browser tab title = the page title (text of the <h1>), e.g. "INV-2026-00008 · ERP".
+  const h1 = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const text = h1.current?.textContent?.trim();
+    if (text) document.title = `${text} · ERP`;
+  });
   return (
     <header className={className}>
       {breadcrumbs && <Breadcrumbs items={breadcrumbs} module={module} />}
@@ -106,7 +113,7 @@ export function PageHeader({
         <div className="min-w-0">
           {module && <div aria-hidden className={clsx('mb-2 h-1 w-10 rounded-full', MODULE_COLORS[module].bg)} />}
           <div className="flex flex-wrap items-center gap-3">
-            <h1 dir={titleLtr ? 'ltr' : undefined} className="text-2xl font-semibold text-slate-900">
+            <h1 ref={h1} dir={titleLtr ? 'ltr' : undefined} className="text-2xl font-semibold text-slate-900">
               {title}
             </h1>
             {status}

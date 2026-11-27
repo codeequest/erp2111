@@ -18,6 +18,7 @@ import {
 import {
   PAYMENT_DIRECTIONS,
   PAYMENT_METHODS,
+  PAYMENT_METHODS_ACCEPTED,
   PAYMENT_PARTNER_TYPES,
   PAYMENT_SORT_FIELDS,
   type PaymentDirection,
@@ -67,8 +68,8 @@ export class CreatePaymentDto {
   @IsUUID()
   partnerId: string;
 
-  @ApiProperty({ enum: PAYMENT_METHODS })
-  @IsIn(PAYMENT_METHODS)
+  @ApiProperty({ enum: PAYMENT_METHODS_ACCEPTED, description: 'Cash (on site) or bank transfer' })
+  @IsIn(PAYMENT_METHODS_ACCEPTED, { message: 'method must be CASH or BANK_TRANSFER' })
   method: PaymentMethod;
 
   @ApiProperty({ example: '250.00' })

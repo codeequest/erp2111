@@ -74,6 +74,14 @@ export function parseDate(s: string, field = 'date'): Date {
   return new Date(`${s}T00:00:00.000Z`);
 }
 const todayUtc = () => parseDate(new Date().toISOString().slice(0, 10));
+/** A payment is recorded when the money is received: a future date is refused. One day of
+ *  tolerance over UTC so a payment entered just after midnight local time (UTC+1) is accepted. */
+export function assertNotFuture(paidAt: Date, now = new Date()): void {
+  const limit = parseDate(new Date(now.getTime() + 24 * 3600 * 1000).toISOString().slice(0, 10));
+  if (paidAt > limit) {
+    throw new BadRequestException({ statusCode: 400, message: ['paidAt cannot be in the future'], error: 'Bad Request' });
+  }
+}
 
 interface Side {
   partnerType: PaymentPartnerType;
@@ -298,6 +306,7 @@ export class PaymentsService {
   async create(dto: CreatePaymentDto, user: RequestUser): Promise<PaymentDetail> {
     const side = sideOfDirection(dto.direction);
     const paidAt = dto.paidAt ? parseDate(dto.paidAt, 'paidAt') : todayUtc();
+    assertNotFuture(paidAt);
     const requests = (dto.allocations ?? []).map((a) => ({ documentId: a.documentId, amount: D(a.amount) }));
 
     const id = await this.prisma.$transaction(async (tx) => {

@@ -6,7 +6,7 @@ import { AuditService } from '../../core/audit/audit.service';
 import { SequenceService } from '../../core/services/sequence.service';
 import { PdfService } from '../../core/services/pdf.service';
 import { RequestUser } from '../../common/types/request-user';
-import { parseDate, PaymentsService } from './payments.service';
+import { assertNotFuture, parseDate, PaymentsService } from './payments.service';
 
 const D = (v: string | number) => new Prisma.Decimal(v);
 const user: RequestUser = {
@@ -110,6 +110,17 @@ describe('PaymentsService dates', () => {
   it('create refuses an impossible paidAt with 400 and writes nothing', async () => {
     const { service, payments, audits } = setup();
     await expect(service.create({ ...base, paidAt: '2026-02-30', amount: '10' }, user)).rejects.toBeInstanceOf(BadRequestException);
+    expect(payments).toHaveLength(0);
+    expect(audits).toHaveLength(0);
+  });
+
+  it('refuses a future paidAt (one day of tolerance for local time) and writes nothing', async () => {
+    const now = new Date('2026-11-27T23:30:00.000Z');
+    expect(() => assertNotFuture(parseDate('2026-11-27'), now)).not.toThrow();
+    expect(() => assertNotFuture(parseDate('2026-11-28'), now)).not.toThrow();
+    expect(() => assertNotFuture(parseDate('2026-11-29'), now)).toThrow(BadRequestException);
+    const { service, payments, audits } = setup();
+    await expect(service.create({ ...base, paidAt: '2099-01-01', amount: '10' }, user)).rejects.toBeInstanceOf(BadRequestException);
     expect(payments).toHaveLength(0);
     expect(audits).toHaveLength(0);
   });

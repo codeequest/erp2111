@@ -102,6 +102,7 @@ export default defineMessages({
         tooMuch: 'Quantity above what is left to invoice.',
       },
       detail: {
+        recordPayment: 'Record payment',
         draftInfo: 'Draft: the final number is given when the document is posted. After that it cannot be changed.',
         postedInfo: 'Posted document: read-only. Corrections go through a credit note.',
         cancelledInfo: 'This document is cancelled.',
@@ -258,6 +259,7 @@ export default defineMessages({
         tooMuch: 'Quantité supérieure au reste à facturer.',
       },
       detail: {
+        recordPayment: 'Enregistrer un paiement',
         draftInfo: 'Brouillon : le numéro définitif est attribué à la validation. Ensuite, le document ne peut plus être modifié.',
         postedInfo: 'Document validé : lecture seule. Les corrections passent par un avoir.',
         cancelledInfo: 'Ce document est annulé.',
@@ -422,6 +424,7 @@ export default defineMessages({
         tooMuch: 'الكمية أكبر من المتبقي للفوترة.',
       },
       detail: {
+        recordPayment: 'تسجيل دفعة',
         draftInfo: 'مسودة: يُمنح الرقم النهائي عند الاعتماد، وبعدها لا يمكن تعديل المستند.',
         postedInfo: 'مستند معتمد: للقراءة فقط. تتم التصحيحات عبر إشعار دائن.',
         cancelledInfo: 'هذا المستند ملغى.',

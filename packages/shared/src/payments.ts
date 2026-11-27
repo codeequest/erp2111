@@ -48,6 +48,10 @@ export type PaymentDirection = (typeof PAYMENT_DIRECTIONS)[number];
 
 export const PAYMENT_METHODS = ['CASH', 'CARD', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** Methods accepted for a NEW payment: paid on site in cash, or by bank transfer. The other
+ *  values stay readable (older records, list filter) but are refused on creation. */
+export const PAYMENT_METHODS_ACCEPTED = ['CASH', 'BANK_TRANSFER'] as const satisfies readonly PaymentMethod[];
+export type PaymentMethodAccepted = (typeof PAYMENT_METHODS_ACCEPTED)[number];
 
 export const PAYMENT_PARTNER_TYPES = ['customer', 'supplier'] as const;
 export type PaymentPartnerType = (typeof PAYMENT_PARTNER_TYPES)[number];
