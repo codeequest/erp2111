@@ -9,7 +9,7 @@ export default defineMessages({
   en: {
     direction: { IN: 'Received', OUT: 'Paid out' },
     directionLong: { IN: 'Customer receipt', OUT: 'Supplier payment' },
-    method: { CASH: 'Cash', CARD: 'Card', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', OTHER: 'Other' },
+    method: { CASH: 'Cash (on site)', CARD: 'Card', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', OTHER: 'Other' },
     partnerType: { customer: 'Customer', supplier: 'Supplier' },
     partnerTypes: { customer: 'Customers', supplier: 'Suppliers' },
     docStatus: { POSTED: 'Posted', PARTIALLY_PAID: 'Partially paid', PAID: 'Paid', DRAFT: 'Draft', CANCELLED: 'Cancelled' },
@@ -53,7 +53,7 @@ export default defineMessages({
       amount: 'Amount',
       date: 'Date',
       reference: 'Reference',
-      referenceHint: 'Cheque number, bank reference…',
+      referenceHint: 'Bank transfer reference (optional for cash).',
       notes: 'Notes',
       allocation: 'Allocation',
       allocationHint: 'Suggested from the oldest due date; change any amount.',
@@ -78,6 +78,7 @@ export default defineMessages({
         allocation: 'Invalid amount (2 decimals at most).',
         exceedsDue: 'More than the amount due.',
         exceedsAmount: 'Allocations exceed the payment amount.',
+        futureDate: 'The payment date cannot be in the future.',
       },
     },
     detail: {
@@ -153,7 +154,7 @@ export default defineMessages({
   fr: {
     direction: { IN: 'Encaissement', OUT: 'Décaissement' },
     directionLong: { IN: 'Encaissement client', OUT: 'Paiement fournisseur' },
-    method: { CASH: 'Espèces', CARD: 'Carte', BANK_TRANSFER: 'Virement', CHEQUE: 'Chèque', OTHER: 'Autre' },
+    method: { CASH: 'Espèces (sur place)', CARD: 'Carte', BANK_TRANSFER: 'Virement', CHEQUE: 'Chèque', OTHER: 'Autre' },
     partnerType: { customer: 'Client', supplier: 'Fournisseur' },
     partnerTypes: { customer: 'Clients', supplier: 'Fournisseurs' },
     docStatus: { POSTED: 'Validée', PARTIALLY_PAID: 'Partiellement payée', PAID: 'Payée', DRAFT: 'Brouillon', CANCELLED: 'Annulée' },
@@ -197,7 +198,7 @@ export default defineMessages({
       amount: 'Montant',
       date: 'Date',
       reference: 'Référence',
-      referenceHint: 'N° de chèque, référence bancaire…',
+      referenceHint: 'Référence du virement (facultatif pour les espèces).',
       notes: 'Notes',
       allocation: 'Répartition',
       allocationHint: "Proposée à partir de l'échéance la plus ancienne ; chaque montant est modifiable.",
@@ -222,6 +223,7 @@ export default defineMessages({
         allocation: 'Montant invalide (2 décimales au plus).',
         exceedsDue: 'Supérieur au reste dû.',
         exceedsAmount: 'Les affectations dépassent le montant du paiement.',
+        futureDate: 'La date du paiement ne peut pas être dans le futur.',
       },
     },
     detail: {
@@ -297,7 +299,7 @@ export default defineMessages({
   ar: {
     direction: { IN: 'مقبوضات', OUT: 'مدفوعات' },
     directionLong: { IN: 'تحصيل من عميل', OUT: 'دفعة لمورد' },
-    method: { CASH: 'نقدًا', CARD: 'بطاقة', BANK_TRANSFER: 'تحويل بنكي', CHEQUE: 'شيك', OTHER: 'أخرى' },
+    method: { CASH: 'نقدًا (في المحل)', CARD: 'بطاقة', BANK_TRANSFER: 'تحويل بنكي', CHEQUE: 'شيك', OTHER: 'أخرى' },
     partnerType: { customer: 'عميل', supplier: 'مورد' },
     partnerTypes: { customer: 'العملاء', supplier: 'الموردون' },
     docStatus: { POSTED: 'مُرحّلة', PARTIALLY_PAID: 'مدفوعة جزئيًا', PAID: 'مدفوعة', DRAFT: 'مسودة', CANCELLED: 'ملغاة' },
@@ -345,7 +347,7 @@ export default defineMessages({
       amount: 'المبلغ',
       date: 'التاريخ',
       reference: 'المرجع',
-      referenceHint: 'رقم الشيك، المرجع البنكي…',
+      referenceHint: 'مرجع التحويل البنكي (اختياري للدفع نقدًا).',
       notes: 'ملاحظات',
       allocation: 'التوزيع',
       allocationHint: 'مقترح بدءًا من أقدم تاريخ استحقاق؛ يمكن تعديل كل مبلغ.',
@@ -370,6 +372,7 @@ export default defineMessages({
         allocation: 'مبلغ غير صالح (منزلتان عشريتان كحد أقصى).',
         exceedsDue: 'أكبر من المبلغ المستحق.',
         exceedsAmount: 'المبالغ المخصصة تتجاوز مبلغ الدفعة.',
+        futureDate: 'لا يمكن أن يكون تاريخ الدفع في المستقبل.',
       },
     },
     detail: {

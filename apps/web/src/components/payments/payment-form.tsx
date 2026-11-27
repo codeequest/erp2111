@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eraser, Wand2 } from 'lucide-react';
 import {
-  PAYMENT_METHODS,
+  PAYMENT_METHODS_ACCEPTED,
   type PaymentDetail,
   type PaymentDirection,
   type PaymentInput,
@@ -45,7 +45,17 @@ function suggest(amountCents: number, docs: PaymentOpenDocument[]): Record<strin
   return out;
 }
 
-export function PaymentForm({ initialDirection }: { initialDirection: PaymentDirection }) {
+export function PaymentForm({
+  initialDirection,
+  initialPartnerCode,
+  initialDocumentId,
+}: {
+  initialDirection: PaymentDirection;
+  /** From an invoice / bill page: preselect its partner… */
+  initialPartnerCode?: string | null;
+  /** …and allocate the payment to that document (amount = its amount due). */
+  initialDocumentId?: string | null;
+}) {
   const t = useT('payments');
   const tc = useT('common');
   const f = useFormat();
@@ -68,6 +78,24 @@ export function PaymentForm({ initialDirection }: { initialDirection: PaymentDir
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currency, setCurrency] = useState('');
+  const [pendingDoc, setPendingDoc] = useState(initialDocumentId ?? null);
+
+  // Preselect the partner given in the URL (exact code match).
+  useEffect(() => {
+    if (!initialPartnerCode) return;
+    let cancelled = false;
+    const params = new URLSearchParams({ partnerType: initialDirection === 'IN' ? 'customer' : 'supplier', search: initialPartnerCode });
+    api<PaymentPartnerOption[]>(`/invoicing/payments/partner-options?${params}`)
+      .then((res) => {
+        const p = res.find((o) => o.code === initialPartnerCode);
+        if (!cancelled && p) setPartner(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [initialPartnerCode, initialDirection]);
+
 
   useEffect(() => {
     api<{ currency: string }>('/invoicing/payments/lookups').then((l) => setCurrency(l.currency)).catch(() => undefined);
@@ -96,6 +124,18 @@ export function PaymentForm({ initialDirection }: { initialDirection: PaymentDir
     setAlloc(suggest(amountCents ?? 0, docs));
   }, [amountCents, docs, touched]);
 
+  // Declared after the suggestion effect so it runs last and wins.
+  // Once its open documents are loaded, pay the requested document in full.
+  useEffect(() => {
+    if (!pendingDoc || !docs) return;
+    const d = docs.find((x) => x.id === pendingDoc);
+    setPendingDoc(null);
+    if (!d) return;
+    setAmount(d.amountDue);
+    setAlloc({ [d.id]: d.amountDue });
+    setTouched(true);
+  }, [pendingDoc, docs]);
+
   const lineErrors = useMemo(() => {
     const out: Record<string, string> = {};
     for (const d of docs ?? []) {
@@ -114,6 +154,8 @@ export function PaymentForm({ initialDirection }: { initialDirection: PaymentDir
 
   const amountError = submitted && (amountCents == null || amountCents <= 0) ? t('form.errors.amount') : undefined;
   const partnerError = submitted && !partner ? t('form.errors.partner') : undefined;
+  const futureDate = paidAt > todayIso();
+  const dateError = futureDate ? t('form.errors.futureDate') : undefined;
 
   function switchDirection(d: PaymentDirection) {
     setDirection(d);
@@ -126,7 +168,7 @@ export function PaymentForm({ initialDirection }: { initialDirection: PaymentDir
     e.preventDefault();
     setSubmitted(true);
     setError(null);
-    if (!partner || amountCents == null || amountCents <= 0 || Object.keys(lineErrors).length || overAllocated) return;
+    if (!partner || futureDate || amountCents == null || amountCents <= 0 || Object.keys(lineErrors).length || overAllocated) return;
     const body: PaymentInput = {
       direction,
       partnerId: partner.id,
@@ -197,12 +239,12 @@ export function PaymentForm({ initialDirection }: { initialDirection: PaymentDir
                   dir="ltr"
                 />
               </Field>
-              <Field label={t('form.date')} required>
-                <Input type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
+              <Field label={t('form.date')} required error={dateError}>
+                <Input type="date" value={paidAt} max={todayIso()} onChange={(e) => setPaidAt(e.target.value)} />
               </Field>
               <Field label={t('form.method')} required>
                 <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-                  {PAYMENT_METHODS.map((m) => (
+                  {PAYMENT_METHODS_ACCEPTED.map((m) => (
                     <option key={m} value={m}>
                       {t(`method.${m}`)}
                     </option>

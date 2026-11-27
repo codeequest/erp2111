@@ -13,7 +13,13 @@ function NewPayment() {
   const { can } = useAuth();
   const tc = useT('common');
   if (!can('invoicing.payment.record')) return <Alert tone="error">{tc('errors.forbidden')}</Alert>;
-  return <PaymentForm initialDirection={params.get('direction') === 'OUT' ? 'OUT' : 'IN'} />;
+  return (
+    <PaymentForm
+      initialDirection={params.get('direction') === 'OUT' ? 'OUT' : 'IN'}
+      initialPartnerCode={params.get('partner')}
+      initialDocumentId={params.get('doc')}
+    />
+  );
 }
 
 export default function NewPaymentPage() {

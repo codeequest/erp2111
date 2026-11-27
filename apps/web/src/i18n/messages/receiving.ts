@@ -150,6 +150,7 @@ export default defineMessages({
         post: 'Post',
         cancel: 'Cancel bill',
         newFromPo: 'Create bill',
+        recordPayment: 'Record payment',
       },
       totals: {
         subtotal: 'Subtotal',
@@ -347,6 +348,7 @@ export default defineMessages({
         post: 'Valider',
         cancel: 'Annuler la facture',
         newFromPo: 'Créer une facture',
+        recordPayment: 'Enregistrer un paiement',
       },
       totals: {
         subtotal: 'Sous-total',
@@ -545,6 +547,7 @@ export default defineMessages({
         post: 'ترحيل',
         cancel: 'إلغاء الفاتورة',
         newFromPo: 'إنشاء فاتورة',
+        recordPayment: 'تسجيل دفعة',
       },
       totals: {
         subtotal: 'المجموع الفرعي',

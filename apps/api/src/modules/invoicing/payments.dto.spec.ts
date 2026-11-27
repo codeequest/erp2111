@@ -37,3 +37,19 @@ describe('payment DTO dates (real calendar days only)', () => {
     expect(Object.values(e.constraints ?? {})).toEqual(['asOf must be a valid date YYYY-MM-DD']);
   });
 });
+
+describe('payment DTO methods (cash on site or bank transfer only)', () => {
+  const payment = { direction: 'IN', partnerId: C1, amount: '10' };
+
+  it.each(['CASH', 'BANK_TRANSFER'])('accepts %s', (method) => {
+    expect(errorsOf(CreatePaymentDto, { ...payment, method })).toEqual([]);
+  });
+
+  it.each(['CHEQUE', 'CARD', 'OTHER', 'BITCOIN'])('refuses %s on creation', (method) => {
+    expect(errorsOf(CreatePaymentDto, { ...payment, method })).toEqual(['method']);
+  });
+
+  it('still filters older records by any stored method', () => {
+    expect(errorsOf(ListPaymentsQueryDto, { method: 'CHEQUE' })).toEqual([]);
+  });
+});

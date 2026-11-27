@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Ban, CheckCircle2, Pencil } from 'lucide-react';
+import { Ban, Banknote, CheckCircle2, Pencil } from 'lucide-react';
 import type { BillDetail, BillLine } from '@erp/shared';
 import {
   Alert,
@@ -174,7 +174,16 @@ export default function BillPage() {
         subtitle={bill.supplier.name}
         status={<BillStatusBadge status={bill.status} />}
         actions={
-          canWrite && (
+          <>
+            {(bill.status === 'POSTED' || bill.status === 'PARTIALLY_PAID') && Number(bill.balance) > 0 && can('invoicing.payment.record') && (
+              <Button
+                icon={Banknote}
+                href={`/invoicing/payments/new?direction=OUT&partner=${encodeURIComponent(bill.supplier.code)}&doc=${bill.id}`}
+              >
+                {t('bills.actions.recordPayment')}
+              </Button>
+            )}
+            {canWrite && (
             <>
               {bill.canEdit && (
                 <Button variant="secondary" icon={Pencil} href={`/invoicing/bills/${bill.id}/edit`}>
@@ -192,7 +201,8 @@ export default function BillPage() {
                 </Button>
               )}
             </>
-          )
+            )}
+          </>
         }
       />
 

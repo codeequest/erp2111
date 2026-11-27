@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Ban, CheckCircle2, FileDown, Pencil, Undo2 } from 'lucide-react';
+import { Ban, Banknote, CheckCircle2, FileDown, Pencil, Undo2 } from 'lucide-react';
 import type { InvoiceCreditNoteInput, InvoiceDetail } from '@erp/shared';
 import {
   Alert,
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import { useFormat, useLocale, useT } from '@/i18n';
 import { api, apiDownload } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { InfoRow, InvoiceStatusBadge, errorDetail, isDecimal, normaliseDecimal, useInvoiceError } from './shared';
 
 export function InvoiceDetailView({ id }: { id: string }) {
@@ -27,6 +28,7 @@ export function InvoiceDetailView({ id }: { id: string }) {
   const tc = useT('common');
   const f = useFormat();
   const { locale } = useLocale();
+  const { can } = useAuth();
   const toast = useToast();
   const router = useRouter();
   const errorText = useInvoiceError();
@@ -130,6 +132,7 @@ export function InvoiceDetailView({ id }: { id: string }) {
 
   const isCredit = inv.type === 'CUSTOMER_CREDIT_NOTE';
   const posted = inv.status !== 'DRAFT' && inv.status !== 'CANCELLED';
+  const payable = !isCredit && (inv.status === 'POSTED' || inv.status === 'PARTIALLY_PAID') && Number(inv.amountDue) > 0;
   const docDiscount = Math.round((Number(inv.subtotal) - Number(inv.netTotal)) * 100) / 100;
 
   return (
@@ -167,6 +170,14 @@ export function InvoiceDetailView({ id }: { id: string }) {
             {inv.can.creditNote && (
               <Button variant="secondary" icon={Undo2} iconClassName="rtl:rotate-180" onClick={openCredit}>
                 {t('invoices.detail.creditNote')}
+              </Button>
+            )}
+            {payable && can('invoicing.payment.record') && (
+              <Button
+                icon={Banknote}
+                href={`/invoicing/payments/new?direction=IN&partner=${encodeURIComponent(inv.customer.code)}&doc=${inv.id}`}
+              >
+                {t('invoices.detail.recordPayment')}
               </Button>
             )}
             {inv.can.post && (
