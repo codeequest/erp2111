@@ -65,6 +65,11 @@ export default function DashboardPage() {
   const { user, can } = useAuth();
   const t = useT('dashboard');
   const tn = useT('nav');
+  const tabTitle = tn('modules.dashboard.label');
+  // No PageHeader on this page: set the browser tab title here ("Tableau de bord · ERP").
+  useEffect(() => {
+    document.title = `${tabTitle} · ERP`;
+  }, [tabTitle]);
   const f = useFormat();
   const { locale } = useLocale();
 
