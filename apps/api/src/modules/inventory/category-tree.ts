@@ -75,3 +75,18 @@ export function categoryWithDescendants(
   }
   return result;
 }
+
+/**
+ * Why moving `id` under `newParentId` is refused, or null when it is allowed.
+ * A category cannot become its own parent nor go below one of its descendants
+ * (that would create a loop in the tree). `null` (top level) is always allowed.
+ */
+export function moveCategoryError(
+  rows: Pick<CategoryRow, 'id' | 'parentId'>[],
+  id: string,
+  newParentId: string | null,
+): 'self' | 'descendant' | null {
+  if (newParentId === null) return null;
+  if (newParentId === id) return 'self';
+  return categoryWithDescendants(rows, id).includes(newParentId) ? 'descendant' : null;
+}

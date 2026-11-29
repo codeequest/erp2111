@@ -1,293 +1,297 @@
 'use client';
 
-import { Fragment, useEffect, useState } from 'react';
-import Link from 'next/link';
-import clsx from 'clsx';
+import { useEffect, useMemo, useState } from 'react';
+import { ScrollText, SlidersHorizontal, Trash2 } from 'lucide-react';
+import type { StockAdjustmentInput, StockAdjustmentMode, StockAdjustmentResult } from '@erp/shared';
 import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  Plus,
-  SlidersHorizontal,
-} from 'lucide-react';
-import type { Paginated, StockAdjustmentListItem, WarehouseDto } from '@erp/shared';
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  Input,
+  PageHeader,
+  Select,
+  useToast,
+} from '@/components/ui';
+import { useFormat, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatMoney, formatQty } from '@/lib/format';
-import { AccessDenied, Breadcrumbs } from '@/components/page-header';
+import {
+  ProductPicker,
+  QTY_RE,
+  normaliseQty,
+  useStockErrorText,
+  useWarehouses,
+  type PickedProduct,
+} from '@/components/stock/stock-ui';
+import { RecentMoves } from '@/components/stock/recent-moves';
+
+interface Line extends PickedProduct {
+  value: string;
+  reason: string;
+}
 
 export default function AdjustmentsPage() {
+  const t = useT('stock');
+  const tc = useT('common');
+  const f = useFormat();
+  const toast = useToast();
+  const errorText = useStockErrorText();
   const { can } = useAuth();
-  const canRead = can('inventory.stock.read');
-  const canAdjust = can('inventory.stock.adjust');
-  const canViewCost = can('inventory.cost.view');
+  const warehouses = useWarehouses();
 
-  const [warehouses, setWarehouses] = useState<WarehouseDto[]>([]);
   const [warehouseId, setWarehouseId] = useState('');
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<Paginated<StockAdjustmentListItem> | null>(null);
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<StockAdjustmentMode>('counted');
+  const [reason, setReason] = useState('');
+  const [lines, setLines] = useState<Line[]>([]);
+  const [submitted, setSubmitted] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<StockAdjustmentResult | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (!canRead) return;
-    api<WarehouseDto[]>('/inventory/warehouses')
-      .then(setWarehouses)
-      .catch(() => setWarehouses([]));
-  }, [canRead]);
+    if (!warehouseId && warehouses?.length) {
+      setWarehouseId((warehouses.find((w) => w.isDefault) ?? warehouses[0]).id);
+    }
+  }, [warehouses, warehouseId]);
 
-  useEffect(() => {
-    if (!canRead) return;
-    let cancelled = false;
-    setLoading(true);
-    const qs = new URLSearchParams({ page: String(page), pageSize: '25' });
-    if (warehouseId) qs.set('warehouseId', warehouseId);
-    api<Paginated<StockAdjustmentListItem>>(`/inventory/stock/adjustments?${qs}`)
-      .then((res) => {
-        if (cancelled) return;
-        setData(res);
-        setError(null);
-      })
-      .catch((e: Error) => !cancelled && setError(e.message))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [canRead, warehouseId, page]);
+  const warehouse = warehouses?.find((w) => w.id === warehouseId);
+  const taken = useMemo(() => new Set(lines.map((l) => l.productId)), [lines]);
 
-  if (!canRead && !canAdjust) {
-    return <AccessDenied permission="inventory.stock.adjust" what="Adjustments" />;
+  function lineError(l: Line): string | undefined {
+    const v = normaliseQty(l.value);
+    if (!v) return tc('form.required');
+    if (!QTY_RE.test(v)) return tc('form.invalidNumber');
+    if (mode === 'counted' && Number(v) < 0) return t('adjustments.negativeCount');
+    if (mode === 'difference' && Number(v) === 0) return t('adjustments.zeroDiff');
+    return undefined;
   }
 
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function diffOf(l: Line): number | null {
+    const v = normaliseQty(l.value);
+    if (!QTY_RE.test(v)) return null;
+    return mode === 'counted' ? Number(v) - Number(l.quantity) : Number(v);
+  }
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const reasonError = submitted && reason.trim().length < 3 ? tc('form.required') : undefined;
+  const valid = reason.trim().length >= 3 && lines.length > 0 && lines.every((l) => !lineError(l));
+
+  function update(i: number, patch: Partial<Line>) {
+    setLines((ls) => ls.map((l, at) => (at === i ? { ...l, ...patch } : l)));
+  }
+
+  function ask() {
+    setSubmitted(true);
+    setError(null);
+    if (valid) setConfirming(true);
+  }
+
+  async function post() {
+    setSaving(true);
+    try {
+      const body: StockAdjustmentInput = {
+        warehouseId,
+        mode,
+        reason: reason.trim(),
+        lines: lines.map((l) => ({
+          productId: l.productId,
+          quantity: normaliseQty(l.value),
+          ...(l.reason.trim() ? { reason: l.reason.trim() } : {}),
+        })),
+      };
+      const res = await api<StockAdjustmentResult>('/inventory/stock/adjustments', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      setResult(res);
+      toast.success(t('adjustments.done', { reference: res.reference }));
+      setLines([]);
+      setReason('');
+      setSubmitted(false);
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+      setConfirming(false);
+    }
+  }
+
+  const header = (
+    <PageHeader
+      module="inventory"
+      breadcrumbs={[{ label: t('levels.title'), href: '/inventory/stock' }, { label: t('adjustments.title') }]}
+      title={t('adjustments.title')}
+      subtitle={t('adjustments.subtitle')}
+      actions={
+        <Button variant="secondary" icon={ScrollText} href="/inventory/ledger">
+          {t('levels.openLedger')}
+        </Button>
+      }
+    />
+  );
+
+  if (!can('inventory.stock.adjust')) {
+    return (
+      <div className="mx-auto max-w-screen-xl space-y-6">
+        {header}
+        <Alert tone="error">{tc('errors.forbidden')}</Alert>
+      </div>
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <Breadcrumbs
-          items={[
-            { label: 'Home', href: '/dashboard' },
-            { label: 'Inventory' },
-            { label: 'Adjustments' },
-          ]}
-        />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="bg-mod-inventory/10 grid size-10 place-items-center rounded-lg">
-              <SlidersHorizontal className="text-mod-inventory size-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-slate-900">Stock adjustments</h1>
-              <p className="text-sm text-slate-500">
-                Correct stock after a count, breakage or loss — always with a reason
-              </p>
-            </div>
-          </div>
-          {canAdjust && (
-            <Link
-              href="/inventory/adjustments/new"
-              className="bg-mod-inventory inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-white shadow-sm hover:opacity-90"
-            >
-              <Plus className="size-4" /> New adjustment
-            </Link>
-          )}
-        </div>
-      </div>
+    <div className="mx-auto max-w-screen-xl space-y-6">
+      {header}
 
-      {!canRead ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
-          You can post adjustments but not view their history (needs{' '}
-          <code className="rounded bg-slate-100 px-1">inventory.stock.read</code>).
-        </p>
-      ) : (
-        <div className="rounded-xl border border-slate-200 bg-white">
-          <div className="flex items-center gap-3 border-b border-slate-200 p-3">
-            <select
-              value={warehouseId}
-              onChange={(e) => {
-                setWarehouseId(e.target.value);
-                setPage(1);
-              }}
-              aria-label="Warehouse"
-              className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
-            >
-              <option value="">All warehouses</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.code} — {w.name}
-                </option>
-              ))}
-            </select>
-            {loading && <Loader2 className="size-4 animate-spin text-slate-400" />}
+      {result && (
+        <Alert tone="success" title={t('adjustments.done', { reference: result.reference })}>
+          <ul className="mt-1 space-y-0.5">
+            {result.lines.map((l) => (
+              <li key={l.productId}>
+                {l.name} — <span dir="ltr" className="tabular-nums">{f.qty(l.before)} → {f.qty(l.after)}</span>
+              </li>
+            ))}
+          </ul>
+          {result.skipped > 0 && <p className="mt-1">{t('adjustments.skipped', { count: result.skipped })}</p>}
+        </Alert>
+      )}
+      {error && <Alert tone="error">{error}</Alert>}
+
+      <Card>
+        <CardHeader title={t('adjustments.form')} />
+        <CardBody className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label={t('fields.warehouse')} required>
+              <Select
+                value={warehouseId}
+                onChange={(e) => {
+                  setWarehouseId(e.target.value);
+                  setLines([]);
+                }}
+              >
+                {warehouses?.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} — {w.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('adjustments.mode')}>
+              <Select value={mode} onChange={(e) => setMode(e.target.value as StockAdjustmentMode)}>
+                <option value="counted">{t('adjustments.modeCounted')}</option>
+                <option value="difference">{t('adjustments.modeDifference')}</option>
+              </Select>
+            </Field>
+            <Field label={t('fields.reason')} required hint={t('adjustments.reasonHint')} error={reasonError} className="sm:col-span-2 lg:col-span-1">
+              <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} invalid={Boolean(reasonError)} />
+            </Field>
           </div>
 
-          {error ? (
-            <p role="alert" className="m-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : data && data.items.length === 0 && !loading ? (
-            <div className="flex flex-col items-center px-6 py-16 text-center">
-              <div className="bg-mod-inventory/10 grid size-12 place-items-center rounded-full">
-                <SlidersHorizontal className="text-mod-inventory size-6" />
-              </div>
-              <h2 className="mt-4 font-semibold text-slate-900">No adjustment yet</h2>
-              <p className="mt-1 max-w-md text-sm text-slate-500">
-                Post an adjustment after a stock count, or when goods are damaged, lost or found.
-              </p>
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900">{t('lines.title')}</h2>
+            <div className="max-w-xl">
+              <ProductPicker
+                warehouseId={warehouseId}
+                exclude={taken}
+                disabled={!warehouseId}
+                onPick={(p) => setLines((ls) => [...ls, { ...p, value: mode === 'counted' ? p.quantity : '', reason: '' }])}
+              />
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
-                  <tr>
-                    <th className="w-8 px-2 py-2.5" />
-                    <th className="px-4 py-2.5">Reference</th>
-                    <th className="px-4 py-2.5">Date</th>
-                    <th className="px-4 py-2.5">Warehouse</th>
-                    <th className="px-4 py-2.5">Reason</th>
-                    <th className="px-4 py-2.5 text-right">Products</th>
-                    {canViewCost && <th className="px-4 py-2.5 text-right">Value change</th>}
-                    <th className="hidden px-4 py-2.5 2xl:table-cell">By</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {data?.items.map((a) => {
-                    const isOpen = open.has(a.id);
-                    const value = Number(a.valueChange ?? 0);
-                    return (
-                      <Fragment key={a.id}>
-                        <tr
-                          onClick={() => toggle(a.id)}
-                          className="cursor-pointer hover:bg-slate-50"
-                          aria-expanded={isOpen}
-                        >
-                          <td className="px-2 py-2.5 text-slate-400">
-                            <ChevronDown
-                              className={clsx('size-4 transition', !isOpen && '-rotate-90')}
-                            />
+
+            {lines.length === 0 ? (
+              <EmptyState icon={SlidersHorizontal} module="inventory" title={t('lines.empty')} />
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
+                    <tr>
+                      <th scope="col" className="h-10 px-4 text-start">{t('fields.product')}</th>
+                      <th scope="col" className="h-10 px-4 text-end">{t('lines.current')}</th>
+                      <th scope="col" className="h-10 px-4 text-end">
+                        {mode === 'counted' ? t('adjustments.counted') : t('adjustments.difference')}
+                      </th>
+                      <th scope="col" className="h-10 px-4 text-end">{t('adjustments.difference')}</th>
+                      <th scope="col" className="hidden h-10 px-4 text-start md:table-cell">{t('lines.lineReason')}</th>
+                      <th scope="col" className="h-10 w-12 px-2"><span className="sr-only">{tc('labels.actions')}</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l, i) => {
+                      const err = submitted ? lineError(l) : undefined;
+                      const diff = diffOf(l);
+                      return (
+                        <tr key={l.productId} className="border-t border-slate-100 align-top">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-slate-900">{l.name}</div>
+                            <div dir="ltr" className="text-start font-mono text-xs text-slate-500">{l.sku}</div>
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-xs font-medium whitespace-nowrap text-slate-900">
-                            {a.reference}
+                          <td className="px-4 py-3 text-end tabular-nums">
+                            {f.qty(l.quantity)} <span dir="ltr" className="text-xs text-slate-500">{l.unitCode}</span>
                           </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap text-slate-600 tabular-nums">
-                            {new Date(a.createdAt).toLocaleString(undefined, {
-                              dateStyle: 'short',
-                              timeStyle: 'short',
-                            })}
-                          </td>
-                          <td className="px-4 py-2.5 text-slate-600" title={a.warehouse.name}>
-                            {a.warehouse.code}
+                          <td className="px-4 py-2">
+                            <Field label={mode === 'counted' ? t('adjustments.counted') : t('adjustments.difference')} hideLabel error={err} className="ms-auto w-32">
+                              <Input numeric value={l.value} invalid={Boolean(err)} onChange={(e) => update(i, { value: e.target.value })} />
+                            </Field>
                           </td>
                           <td
-                            className="max-w-56 truncate px-4 py-2.5 text-slate-700"
-                            title={a.reason}
+                            className={
+                              'px-4 py-3 text-end font-medium tabular-nums ' +
+                              (diff == null || diff === 0 ? 'text-slate-500' : diff < 0 ? 'text-red-700' : 'text-emerald-700')
+                            }
                           >
-                            {a.reason}
+                            <span dir="ltr">{diff == null ? '—' : `${diff > 0 ? '+' : ''}${f.qty(diff)}`}</span>
                           </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums">{a.lines.length}</td>
-                          {canViewCost && (
-                            <td
-                              className={clsx(
-                                'px-4 py-2.5 text-right tabular-nums',
-                                value < 0 ? 'text-red-600' : value > 0 ? 'text-emerald-700' : '',
-                              )}
-                            >
-                              {value > 0 ? '+' : ''}
-                              {formatMoney(a.valueChange)}
-                            </td>
-                          )}
-                          <td className="hidden px-4 py-2.5 whitespace-nowrap text-slate-600 2xl:table-cell">
-                            {a.createdBy.fullName}
+                          <td className="hidden px-4 py-2 md:table-cell">
+                            <Field label={t('lines.lineReason')} hideLabel>
+                              <Input value={l.reason} maxLength={200} onChange={(e) => update(i, { reason: e.target.value })} />
+                            </Field>
+                          </td>
+                          <td className="px-2 py-2">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              icon={Trash2}
+                              aria-label={t('lines.remove', { name: l.name })}
+                              onClick={() => setLines((ls) => ls.filter((_, at) => at !== i))}
+                            />
                           </td>
                         </tr>
-                        {isOpen && (
-                          <tr className="bg-slate-50/60">
-                            <td />
-                            <td colSpan={canViewCost ? 7 : 6} className="px-4 py-2">
-                              <ul className="max-w-xl divide-y divide-slate-100">
-                                {a.lines.map((l) => {
-                                  const q = Number(l.change);
-                                  return (
-                                    <li
-                                      key={l.product.id}
-                                      className="flex items-center justify-between py-1.5"
-                                    >
-                                      <Link
-                                        href={`/inventory/products/${l.product.id}`}
-                                        className="text-slate-700 hover:text-blue-600"
-                                      >
-                                        <span className="font-mono text-xs text-slate-400">
-                                          {l.product.sku}
-                                        </span>{' '}
-                                        {l.product.name}
-                                      </Link>
-                                      <span
-                                        className={clsx(
-                                          'font-medium tabular-nums',
-                                          q > 0 ? 'text-emerald-700' : 'text-red-600',
-                                        )}
-                                      >
-                                        {q > 0 ? '+' : ''}
-                                        {formatQty(l.change)}{' '}
-                                        <span className="text-xs font-normal text-slate-400">
-                                          {l.product.baseUnit.code}
-                                        </span>
-                                      </span>
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {data && data.total > 0 && (
-            <div className="flex items-center justify-between border-t border-slate-200 px-4 py-2.5 text-sm text-slate-500">
-              <span>
-                {data.total} adjustment{data.total > 1 ? 's' : ''}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setPage((p) => p - 1)}
-                  disabled={page <= 1}
-                  aria-label="Previous page"
-                  className="rounded-md p-1.5 hover:bg-slate-100 disabled:opacity-40"
-                >
-                  <ChevronLeft className="size-4" />
-                </button>
-                <span className="px-2">
-                  Page {page} / {totalPages}
-                </span>
-                <button
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={page >= totalPages}
-                  aria-label="Next page"
-                  className="rounded-md p-1.5 hover:bg-slate-100 disabled:opacity-40"
-                >
-                  <ChevronRight className="size-4" />
-                </button>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          )}
+            )}
+          </section>
+        </CardBody>
+        <div className="sticky bottom-0 flex justify-end gap-2 rounded-b-xl border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur">
+          <Button variant="secondary" disabled={!lines.length || saving} onClick={() => { setLines([]); setSubmitted(false); }}>
+            {tc('actions.reset')}
+          </Button>
+          <Button onClick={ask} loading={saving} disabled={!lines.length}>
+            {t('adjustments.submit')}
+          </Button>
         </div>
-      )}
+      </Card>
+
+      <RecentMoves type="ADJUSTMENT" title={t('adjustments.recent')} reloadKey={reloadKey} />
+
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={post}
+        loading={saving}
+        title={t('adjustments.confirmTitle')}
+        message={t('adjustments.confirmBody', { count: lines.length, warehouse: warehouse?.code ?? '' })}
+        confirmLabel={t('adjustments.submit')}
+      />
     </div>
   );
 }

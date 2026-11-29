@@ -1,44 +1,55 @@
-import { Controller, Get, Post, Param, ParseUUIDPipe } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { notImplemented } from '../../common/not-implemented';
-import { SalesService } from './sales.service';
+import { RequestUser } from '../../common/types/request-user';
+import { PdfService } from '../../core/services/pdf.service';
+import { CreateDeliveryDto, ListDocsQueryDto } from './dto/deliveries.dto';
+import { PdfQueryDto } from './dto/sales.dto';
+import { DeliveriesService } from './deliveries.service';
 
-/**
- * SKELETON — every endpoint answers 501 Not Implemented.
- * Routes and permissions are final; replace notImplemented(...) with calls to
- * SalesService and add DTOs (class-validator) for request bodies.
- */
 @ApiTags('Sales · Deliveries')
+@ApiBearerAuth()
 @Controller('sales/deliveries')
 export class DeliveriesController {
-  constructor(private readonly salesService: SalesService) {}
+  constructor(private readonly deliveries: DeliveriesService) {}
 
   @Get()
   @RequirePermissions('sales.order.read')
   @ApiOperation({ summary: 'List deliveries' })
-  findAll() {
-    return notImplemented('Sales · Deliveries: List deliveries');
+  findAll(@Query() query: ListDocsQueryDto) {
+    return this.deliveries.findAll(query);
+  }
+
+  // Declared before ':id'.
+  @Get('from-order/:salesOrderId')
+  @RequirePermissions('sales.order.read')
+  @ApiOperation({ summary: 'What is left to deliver on a sales order (form prefill)' })
+  prefill(@Param('salesOrderId', ParseUUIDPipe) salesOrderId: string) {
+    return this.deliveries.prefill(salesOrderId);
   }
 
   @Get(':id')
   @RequirePermissions('sales.order.read')
   @ApiOperation({ summary: 'Get a delivery' })
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return notImplemented('Sales · Deliveries: Get a delivery');
+  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
+    return this.deliveries.findOne(id, user);
   }
 
   @Post()
   @RequirePermissions('sales.delivery.create')
   @ApiOperation({ summary: 'Deliver goods against a sales order (stock OUT)' })
-  create() {
-    return notImplemented('Sales · Deliveries: Deliver goods against a sales order (stock OUT)');
+  create(@Body() dto: CreateDeliveryDto, @CurrentUser() user: RequestUser) {
+    return this.deliveries.create(dto, user);
   }
 
   @Get(':id/pdf')
   @RequirePermissions('sales.order.read')
-  @ApiOperation({ summary: 'Download the delivery note PDF' })
-  getPdf(@Param('id', ParseUUIDPipe) id: string) {
-    return notImplemented('Sales · Deliveries: Download the delivery note PDF');
+  @ApiProduces('application/pdf')
+  @ApiOperation({ summary: 'Download the delivery note PDF (no prices)' })
+  async getPdf(@Param('id', ParseUUIDPipe) id: string, @Query() q: PdfQueryDto, @Res() res: Response) {
+    const { buffer, filename } = await this.deliveries.pdfFile(id, q.lang ?? 'en');
+    PdfService.send(res, buffer, filename);
   }
 }

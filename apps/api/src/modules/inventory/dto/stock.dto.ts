@@ -4,13 +4,13 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsDate,
+  IsBoolean,
   IsIn,
   IsInt,
-  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -18,15 +18,27 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  STOCK_ADJUSTMENT_MODES,
   STOCK_MOVE_TYPES,
-  type AdjustmentMode,
-  type StockFilter,
-  type StockMoveType,
+  type StockAdjustmentMode,
+  type StockMoveTypeCode,
 } from '@erp/shared';
 
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+const trimToUndefined = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const t = value.trim();
+  return t === '' ? undefined : t;
+};
+const bool = ({ value }: { value: unknown }) => value === true || value === 'true' || value === '1';
+const numToString = ({ value }: { value: unknown }) =>
+  typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : value;
 
-class PageQuery {
+export const MAX_STOCK_LINES = 200;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SIGNED_QTY = /^-?\d{1,14}(\.\d{1,4})?$/;
+const QTY = /^\d{1,14}(\.\d{1,4})?$/;
+
+class PageDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()
   @Type(() => Number)
@@ -34,117 +46,170 @@ class PageQuery {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 50, minimum: 1, maximum: 200 })
+  @ApiPropertyOptional({ default: 25, minimum: 1, maximum: 100 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(200)
-  pageSize: number = 50;
+  @Max(100)
+  pageSize: number = 25;
 }
 
-export class StockLevelsQueryDto extends PageQuery {
-  @ApiPropertyOptional({ description: 'Matches SKU, barcode or name' })
-  @Transform(trim)
+export class StockLevelQueryDto extends PageDto {
+  @ApiPropertyOptional({ description: 'Name, SKU or barcode' })
+  @Transform(trimToUndefined)
   @IsOptional()
   @IsString()
   @MaxLength(100)
   search?: string;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Show only this warehouse' })
-  @IsOptional()
-  @IsUUID()
-  warehouseId?: string;
-
   @ApiPropertyOptional({ format: 'uuid' })
+  @Transform(trimToUndefined)
   @IsOptional()
   @IsUUID()
   categoryId?: string;
 
-  @ApiPropertyOptional({ enum: ['all', 'inStock', 'low', 'out'], default: 'all' })
+  @ApiPropertyOptional({ format: 'uuid' })
+  @Transform(trimToUndefined)
   @IsOptional()
-  @IsIn(['all', 'inStock', 'low', 'out'])
-  stock: StockFilter = 'all';
+  @IsUUID()
+  warehouseId?: string;
+
+  @ApiPropertyOptional({ description: 'quantity <= minStock (minStock > 0)' })
+  @Transform(bool)
+  @IsOptional()
+  @IsBoolean()
+  lowStock?: boolean;
+
+  @ApiPropertyOptional({ description: 'Also list zero quantities' })
+  @Transform(bool)
+  @IsOptional()
+  @IsBoolean()
+  includeZero?: boolean;
 }
 
-export class StockMovesQueryDto extends PageQuery {
+export class StockMoveQueryDto extends PageDto {
   @ApiPropertyOptional({ format: 'uuid' })
+  @Transform(trimToUndefined)
   @IsOptional()
   @IsUUID()
   productId?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
+  @Transform(trimToUndefined)
   @IsOptional()
   @IsUUID()
   warehouseId?: string;
 
   @ApiPropertyOptional({ enum: STOCK_MOVE_TYPES })
+  @Transform(trimToUndefined)
   @IsOptional()
   @IsIn(STOCK_MOVE_TYPES)
-  type?: StockMoveType;
+  type?: StockMoveTypeCode;
 
-  @ApiPropertyOptional({
-    example: '2026-10-31T23:00:00.000Z',
-    description: 'Instant, inclusive (the web app sends local midnight)',
-  })
+  @ApiPropertyOptional({ example: '2026-01-01' })
+  @Transform(trimToUndefined)
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  from?: Date;
+  @Matches(DATE, { message: 'from must be YYYY-MM-DD' })
+  from?: string;
 
-  @ApiPropertyOptional({
-    example: '2026-11-30T23:00:00.000Z',
-    description: 'Instant, exclusive (local midnight of the day after the last day)',
-  })
+  @ApiPropertyOptional({ example: '2026-12-31' })
+  @Transform(trimToUndefined)
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  to?: Date;
+  @Matches(DATE, { message: 'to must be YYYY-MM-DD' })
+  to?: string;
+
+  @ApiPropertyOptional({ description: 'Contains, case-insensitive' })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  reference?: string;
 }
 
-export class AdjustmentLineDto {
+export class StockAdjustmentLineDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   productId: string;
 
-  @ApiProperty({
-    example: 12,
-    description: 'count mode: quantity counted (>= 0). delta mode: change, + or - (not 0).',
-  })
-  @IsNumber({ maxDecimalPlaces: 4 })
-  @Min(-99_999_999_999_999)
-  @Max(99_999_999_999_999)
-  quantity: number;
+  @ApiProperty({ example: '12', description: 'counted: >= 0 ; difference: signed, non-zero' })
+  @Transform(numToString)
+  @Matches(SIGNED_QTY, { message: 'quantity must be a number with up to 4 decimals' })
+  quantity: string;
+
+  @ApiPropertyOptional({ maxLength: 200 })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
 }
 
-export class CreateAdjustmentDto {
+export class StockAdjustmentDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   warehouseId: string;
 
-  @ApiProperty({ enum: ['count', 'delta'] })
-  @IsIn(['count', 'delta'])
-  mode: AdjustmentMode;
+  @ApiProperty({ enum: STOCK_ADJUSTMENT_MODES })
+  @IsIn(STOCK_ADJUSTMENT_MODES)
+  mode: StockAdjustmentMode;
 
-  @ApiProperty({ example: 'Damaged — 2 broken bottles' })
-  @Transform(trim)
+  @ApiProperty({ minLength: 3, maxLength: 200, example: 'Annual count' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @MinLength(3)
-  @MaxLength(300)
+  @MinLength(3, { message: 'reason is required (at least 3 characters)' })
+  @MaxLength(200)
   reason: string;
 
-  @ApiProperty({ type: [AdjustmentLineDto] })
+  @ApiProperty({ type: [StockAdjustmentLineDto] })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(200)
+  @ArrayMaxSize(MAX_STOCK_LINES)
   @ValidateNested({ each: true })
-  @Type(() => AdjustmentLineDto)
-  lines: AdjustmentLineDto[];
+  @Type(() => StockAdjustmentLineDto)
+  lines: StockAdjustmentLineDto[];
 }
 
-export class AdjustmentsQueryDto extends PageQuery {
-  @ApiPropertyOptional({ format: 'uuid' })
-  @IsOptional()
+export class StockTransferLineDto {
+  @ApiProperty({ format: 'uuid' })
   @IsUUID()
-  warehouseId?: string;
+  productId: string;
+
+  @ApiProperty({ example: '5' })
+  @Transform(numToString)
+  @Matches(QTY, { message: 'quantity must be a positive number with up to 4 decimals' })
+  quantity: string;
+}
+
+export class StockTransferDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  fromWarehouseId: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  toWarehouseId: string;
+
+  @ApiPropertyOptional({ maxLength: 200 })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  note?: string;
+
+  @ApiProperty({ type: [StockTransferLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_STOCK_LINES)
+  @ValidateNested({ each: true })
+  @Type(() => StockTransferLineDto)
+  lines: StockTransferLineDto[];
+}
+
+export class StockOpeningQueryDto {
+  @ApiPropertyOptional({ description: 'true = preview only, nothing is written', default: true })
+  @Transform(({ value }) => !(value === false || value === 'false' || value === '0'))
+  @IsOptional()
+  @IsBoolean()
+  dryRun: boolean = true;
 }

@@ -1,12 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import clsx from 'clsx';
-import { Boxes, Loader2, Pencil, Plus, Save, Trash2 } from 'lucide-react';
+import { Boxes, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import type { ProductDetail, ProductPackUnitInput, UnitRef } from '@erp/shared';
+import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Checkbox,
+  Input,
+  Select,
+} from '@/components/ui';
+import { useFormat, useT } from '@/i18n';
 import { api } from '@/lib/api';
-import { formatQty } from '@/lib/format';
-import { ErrorBox, btnPrimary, btnSecondary, fieldClass } from './ui';
+import { normaliseDecimal, useErrorText } from './ui';
 
 const FACTOR = /^\d{1,14}(\.\d{1,4})?$/;
 
@@ -28,6 +37,10 @@ export function PackUnitsCard({
   canWrite: boolean;
   onSaved: (p: ProductDetail) => void;
 }) {
+  const t = useT('products');
+  const tc = useT('common');
+  const f = useFormat();
+  const errorText = useErrorText();
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [units, setUnits] = useState<UnitRef[] | null>(null);
@@ -52,7 +65,7 @@ export function PackUnitsCard({
         const all = await api<UnitRef[]>('/inventory/units');
         setUnits(all.filter((u) => u.id !== product.baseUnit.id));
       } catch (e) {
-        setError((e as Error).message);
+        setError(errorText(e));
       }
     }
   }
@@ -64,15 +77,16 @@ export function PackUnitsCard({
   async function save() {
     setError(null);
     for (const r of rows) {
-      if (!r.unitId) return setError('Choose a unit on every line');
-      if (!FACTOR.test(r.factor.trim()) || Number(r.factor) <= 0) {
-        return setError(`Enter how many ${base} are in one pack (a number above 0)`);
+      if (!r.unitId) return setError(t('packs.errorUnit'));
+      const factor = normaliseDecimal(r.factor);
+      if (!FACTOR.test(factor) || Number(factor) <= 0) {
+        return setError(t('packs.errorFactor', { unit: base }));
       }
     }
     const body: { units: ProductPackUnitInput[] } = {
       units: rows.map((r) => ({
         unitId: r.unitId,
-        factor: r.factor.trim(),
+        factor: normaliseDecimal(r.factor),
         forPurchase: r.forPurchase,
         forSale: r.forSale,
         barcode: r.barcode.trim(),
@@ -88,7 +102,7 @@ export function PackUnitsCard({
       );
       setEditing(false);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -98,145 +112,142 @@ export function PackUnitsCard({
   const freeUnits = units?.filter((u) => !usedUnits.has(u.id)) ?? [];
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-900">Pack sizes</h2>
-        {canWrite && !editing && (
-          <button onClick={startEditing} className={clsx(btnSecondary, 'px-2 py-1 text-xs')}>
-            <Pencil className="size-3.5" /> Edit
-          </button>
-        )}
-      </div>
+    <Card>
+      <CardHeader
+        title={t('packs.title')}
+        actions={
+          canWrite &&
+          !editing && (
+            <Button variant="secondary" size="sm" icon={Pencil} onClick={startEditing}>
+              {tc('actions.edit')}
+            </Button>
+          )
+        }
+      />
+      <CardBody className="space-y-3">
+        {error && <Alert tone="error">{error}</Alert>}
 
-      {error && (
-        <div className="mb-3">
-          <ErrorBox message={error} />
-        </div>
-      )}
-
-      {!editing ? (
-        product.packUnits.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            Sold and bought by the {product.baseUnit.name.toLowerCase()} ({base}) only.
-            {canWrite && ' Add a pack size such as a carton to buy or sell in bulk.'}
-          </p>
+        {!editing ? (
+          product.packUnits.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              {t('packs.none', { unit: base })}
+              {canWrite && ` ${t('packs.noneHint')}`}
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {product.packUnits.map((u) => (
+                <li key={u.unit.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                  <Boxes aria-hidden className="size-4 text-slate-400" />
+                  <span className="font-medium">
+                    1 {u.unit.code} = {f.qty(u.factor)} {base}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    {[u.forPurchase && t('packs.purchase'), u.forSale && t('packs.sale')]
+                      .filter(Boolean)
+                      .join(' · ') || t('packs.unused')}
+                  </span>
+                  {u.barcode && (
+                    <span dir="ltr" className="ms-auto font-mono text-xs text-slate-500">
+                      {u.barcode}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
-          <ul className="divide-y divide-slate-100 text-sm">
-            {product.packUnits.map((u) => (
-              <li key={u.unit.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-                <Boxes className="size-4 text-slate-400" />
-                <span className="font-medium">
-                  1 {u.unit.code} = {formatQty(u.factor)} {base}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {[u.forPurchase && 'Purchase', u.forSale && 'Sale'].filter(Boolean).join(' · ') ||
-                    'Not used'}
-                </span>
-                {u.barcode && (
-                  <span className="ml-auto font-mono text-xs text-slate-500">{u.barcode}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )
-      ) : (
-        <div className="space-y-3">
-          {rows.length === 0 && (
-            <p className="text-sm text-slate-500">No pack sizes. Add one below.</p>
-          )}
-          {rows.map((r, i) => (
-            <div
-              key={i}
-              className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 text-sm"
-            >
-              <span className="text-slate-500">1</span>
-              <select
-                value={r.unitId}
-                onChange={(e) => update(i, { unitId: e.target.value })}
-                className={clsx(fieldClass, 'py-1.5')}
-                aria-label="Pack unit"
+          <>
+            {rows.length === 0 && <p className="text-sm text-slate-500">{t('packs.emptyEdit')}</p>}
+            {rows.map((r, i) => (
+              <div
+                key={i}
+                className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 text-sm"
               >
-                <option value="">Unit…</option>
-                {units
-                  ?.filter((u) => u.id === r.unitId || !usedUnits.has(u.id))
-                  .map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.code} — {u.name}
-                    </option>
-                  ))}
-              </select>
-              <span className="text-slate-500">=</span>
-              <input
-                value={r.factor}
-                onChange={(e) => update(i, { factor: e.target.value })}
-                inputMode="decimal"
-                className={clsx(fieldClass, 'w-20 py-1.5 tabular-nums')}
-                aria-label={`${base} per pack`}
-                placeholder="24"
-              />
-              <span className="text-slate-500">{base}</span>
-              <input
-                value={r.barcode}
-                onChange={(e) => update(i, { barcode: e.target.value })}
-                className={clsx(fieldClass, 'w-40 py-1.5 font-mono text-xs')}
-                aria-label="Pack barcode"
-                placeholder="Barcode (optional)"
-                maxLength={64}
-              />
-              <label className="flex items-center gap-1 text-xs text-slate-600">
-                <input
-                  type="checkbox"
+                <span className="text-slate-500">1</span>
+                <div className="w-40">
+                  <Select
+                    value={r.unitId}
+                    onChange={(e) => update(i, { unitId: e.target.value })}
+                    aria-label={t('packs.unit')}
+                  >
+                    <option value="">{t('packs.unitPlaceholder')}</option>
+                    {units
+                      ?.filter((u) => u.id === r.unitId || !usedUnits.has(u.id))
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.code} — {u.name}
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+                <span className="text-slate-500">=</span>
+                <Input
+                  numeric
+                  value={r.factor}
+                  onChange={(e) => update(i, { factor: e.target.value })}
+                  className="w-20"
+                  aria-label={t('packs.factor', { unit: base })}
+                  placeholder="24"
+                />
+                <span className="text-slate-500">{base}</span>
+                <Input
+                  value={r.barcode}
+                  onChange={(e) => update(i, { barcode: e.target.value })}
+                  className="w-44 font-mono text-xs"
+                  dir="ltr"
+                  aria-label={t('packs.barcode')}
+                  placeholder={t('packs.barcodePlaceholder')}
+                  maxLength={64}
+                />
+                <Checkbox
+                  label={t('packs.purchase')}
                   checked={r.forPurchase}
                   onChange={(e) => update(i, { forPurchase: e.target.checked })}
                 />
-                Purchase
-              </label>
-              <label className="flex items-center gap-1 text-xs text-slate-600">
-                <input
-                  type="checkbox"
+                <Checkbox
+                  label={t('packs.sale')}
                   checked={r.forSale}
                   onChange={(e) => update(i, { forSale: e.target.checked })}
                 />
-                Sale
-              </label>
-              <button
-                onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-                className="ml-auto rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                aria-label="Remove pack size"
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </div>
-          ))}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  icon={Trash2}
+                  className="ms-auto hover:text-red-700"
+                  onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                  aria-label={t('packs.remove')}
+                />
+              </div>
+            ))}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              onClick={() =>
-                setRows((rs) => [
-                  ...rs,
-                  { unitId: '', factor: '', forPurchase: true, forSale: true, barcode: '' },
-                ])
-              }
-              disabled={!units || freeUnits.length === 0}
-              title={
-                units && freeUnits.length === 0 ? 'Create more units in Catalogue setup' : undefined
-              }
-              className={clsx(btnSecondary, 'px-2 py-1 text-xs')}
-            >
-              <Plus className="size-3.5" /> Add pack size
-            </button>
-            <div className="flex gap-2">
-              <button onClick={() => setEditing(false)} className={btnSecondary}>
-                Cancel
-              </button>
-              <button onClick={save} disabled={saving} className={btnPrimary}>
-                {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{' '}
-                Save
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={Plus}
+                onClick={() =>
+                  setRows((rs) => [
+                    ...rs,
+                    { unitId: '', factor: '', forPurchase: true, forSale: true, barcode: '' },
+                  ])
+                }
+                disabled={!units || freeUnits.length === 0}
+                title={units && freeUnits.length === 0 ? t('packs.noFreeUnit') : undefined}
+              >
+                {t('packs.add')}
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setEditing(false)}>
+                  {tc('actions.cancel')}
+                </Button>
+                <Button icon={Save} onClick={save} loading={saving}>
+                  {tc('actions.save')}
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
-    </section>
+          </>
+        )}
+      </CardBody>
+    </Card>
   );
 }

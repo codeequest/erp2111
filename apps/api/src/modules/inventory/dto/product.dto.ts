@@ -18,6 +18,7 @@ import {
   PRODUCT_STATUS_FILTERS,
   type ProductSortField,
   type ProductStatusFilter,
+  type ProductExportFormat,
 } from '@erp/shared';
 
 /** Non-negative decimal with up to 4 decimals, sent as a string: "12", "9.99", "0.1250". */
@@ -87,6 +88,21 @@ export class CreateProductDto {
   @IsOptional()
   @Matches(DECIMAL, { message: DECIMAL_MESSAGE })
   minStock?: string;
+
+  @ApiPropertyOptional({
+    example: '9.20',
+    description: 'Reference purchase price (base unit). Requires inventory.cost.view',
+  })
+  @Transform(trim)
+  @IsOptional()
+  @Matches(DECIMAL, { message: DECIMAL_MESSAGE })
+  purchasePrice?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'null removes it' })
+  @Transform(trimToNull)
+  @IsOptional()
+  @IsUUID()
+  preferredSupplierId?: string | null;
 }
 
 export class UpdateProductDto extends PartialType(CreateProductDto) {}
@@ -110,24 +126,6 @@ export class ListProductsQueryDto {
   @IsOptional()
   @IsBoolean()
   lowStock?: boolean;
-
-  @ApiPropertyOptional({
-    enum: ['with', 'without'],
-    description: 'Only products that have (with) or have no (without) barcode',
-  })
-  @Transform(trimToNull)
-  @IsOptional()
-  @IsIn(['with', 'without'])
-  barcode?: 'with' | 'without' | null;
-
-  @ApiPropertyOptional({
-    description: 'Only these barcodes (separated by commas, semicolons, spaces or new lines)',
-  })
-  @Transform(trimToNull)
-  @IsOptional()
-  @IsString()
-  @MaxLength(5000)
-  barcodes?: string | null;
 
   @ApiPropertyOptional({ enum: PRODUCT_STATUS_FILTERS, default: 'active' })
   @IsOptional()
@@ -160,10 +158,9 @@ export class ListProductsQueryDto {
   pageSize: number = 25;
 }
 
-/** The list filters, plus the file format of the export. */
 export class ExportProductsQueryDto extends ListProductsQueryDto {
   @ApiPropertyOptional({ enum: ['csv', 'xlsx'], default: 'csv' })
   @IsOptional()
   @IsIn(['csv', 'xlsx'])
-  format: 'csv' | 'xlsx' = 'csv';
+  format: ProductExportFormat = 'csv';
 }

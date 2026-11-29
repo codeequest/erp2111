@@ -1,182 +1,263 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import type {
-  Paginated,
-  StockFilter,
-  StockLevelRow,
-  StockLevelsResponse,
-  StockMoveRow,
-  WarehouseDto,
-} from '@erp/shared';
-import { PrismaService } from '../../prisma/prisma.service';
+/**
+ * StockService — the ONLY way stock may change. Exported by InventoryModule
+ * (import InventoryModule, then inject StockService).
+ *
+ *   post(moves: StockMoveInput[], user: Pick<RequestUser, 'id'>, tx?: Prisma.TransactionClient)
+ *     : Promise<PostedStockMove[]>
+ *
+ *   Writes the StockMove rows and updates StockBalance in ONE transaction: the caller's `tx`
+ *   when given (recommended: post inside the transaction that validates your document), else
+ *   its own. Nothing is written if any move is refused.
+ *
+ *   - Locks the product rows (SELECT ... FOR UPDATE, sorted by id: no deadlock) then the
+ *     balance rows (upserted, then FOR UPDATE), so concurrent posts on a product are serialised.
+ *   - quantity is SIGNED and in the base unit: OPENING / RECEIPT / TRANSFER_IN / CUSTOMER_RETURN
+ *     > 0, DELIVERY / TRANSFER_OUT < 0, ADJUSTMENT any non-zero. 4 decimals (rounded).
+ *   - Weighted average cost (Product.averageCost, stock of ALL warehouses):
+ *       valued entries = RECEIPT, OPENING, CUSTOMER_RETURN (at their unitCost; current cost when
+ *       omitted) and a positive ADJUSTMENT given a unitCost;
+ *       new cost = (total stock x cost + qty x unit cost) / (total stock + qty);
+ *       total stock <= 0 before the entry -> new cost = the entry's unit cost.
+ *     Other moves (outs, transfers, positive adjustments without unitCost) are written at the
+ *     current average cost (StockMove.unitCost) and leave it unchanged. TRANSFER_IN keeps a
+ *     given unitCost (the cost of its OUT side).
+ *   - Refuses (422 UnprocessableEntity) an out that would take a warehouse balance below zero,
+ *     unless CompanySettings.allowNegativeStock. 400 for a wrong sign / zero quantity,
+ *     404 unknown product or warehouse, 400 inactive warehouse.
+ *   - Does not write AuditLog: the caller logs its document (adjustment, receipt, delivery...).
+ *
+ * Example (inside a goods receipt validation):
+ *   await this.prisma.$transaction(async (tx) => {
+ *     const number = await this.sequences.next('GOODS_RECEIPT', tx);
+ *     ...
+ *     await this.stock.post(lines.map((l) => ({
+ *       productId: l.productId, warehouseId, type: 'RECEIPT', quantity: l.baseQty,
+ *       unitCost: l.baseUnitCost, sourceType: 'GoodsReceipt', sourceId: receipt.id, reference: number,
+ *     })), user, tx);
+ *   });
+ */
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { Prisma, StockMoveType } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { Num, D } from '../../common/document-totals';
 import { RequestUser } from '../../common/types/request-user';
-import { StockLevelsQueryDto, StockMovesQueryDto } from './dto/stock.dto';
-import { canSeeCost } from './stock-ledger';
+import { PrismaService } from '../../prisma/prisma.service';
+import { balanceKey, planStockPost, StockPlanError } from './stock-costing';
 
-const ZERO = new Prisma.Decimal(0);
-const warehouseSelect = { id: true, code: true, name: true, isActive: true } as const;
+type Dec = Prisma.Decimal;
 
-/** Read side of the stock ledger: levels per warehouse and the movement history. */
+export interface StockMoveInput {
+  productId: string;
+  warehouseId: string;
+  type: StockMoveType;
+  /** Signed quantity in the base unit (see the sign rules above) */
+  quantity: Num;
+  /** Cost per base unit for valued entries; ignored on outs (current average cost is used) */
+  unitCost?: Num | null;
+  /** Source document, e.g. ('GoodsReceipt', id) */
+  sourceType?: string | null;
+  sourceId?: string | null;
+  /** Human-readable document number, e.g. "GR-2026-00012" */
+  reference?: string | null;
+  /** Required by the adjustment screens (not enforced here) */
+  reason?: string | null;
+  /** Groups the OUT and IN rows of one transfer */
+  transferId?: string | null;
+}
+
+export interface PostedStockMove {
+  id: string;
+  productId: string;
+  warehouseId: string;
+  type: StockMoveType;
+  quantity: Dec;
+  unitCost: Dec;
+  /** Balance of the product in that warehouse after this move */
+  balanceAfter: Dec;
+  /** Product average cost after this move */
+  averageCostAfter: Dec;
+  createdAt: Date;
+}
+
+interface LockedProduct {
+  id: string;
+  sku: string;
+  average_cost: Prisma.Decimal;
+}
+
 @Injectable()
 export class StockService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Active warehouses, plus inactive ones that still hold stock. */
-  listWarehouses(): Promise<WarehouseDto[]> {
-    return this.prisma.warehouse.findMany({
-      where: { OR: [{ isActive: true }, { stockBalances: { some: { quantity: { not: 0 } } } }] },
-      select: warehouseSelect,
-      orderBy: { code: 'asc' },
-    });
+  async post(
+    moves: StockMoveInput[],
+    user: Pick<RequestUser, 'id'>,
+    tx?: Prisma.TransactionClient,
+  ): Promise<PostedStockMove[]> {
+    if (!moves.length) return [];
+    if (tx) return this.postIn(moves, user, tx);
+    return this.prisma.$transaction((t) => this.postIn(moves, user, t));
   }
 
-  /**
-   * One row per product. The stock filters (low / out / in stock) depend on summed
-   * quantities, so matching products are loaded once and filtered in memory, then
-   * paginated. Fine for catalogues of a few thousand items; move to SQL if it grows.
-   */
-  async levels(query: StockLevelsQueryDto, user: RequestUser): Promise<StockLevelsResponse> {
-    const where: Prisma.ProductWhereInput = {
-      // Inactive products stay visible as long as they still have stock.
-      OR: [{ isActive: true }, { stockBalances: { some: { quantity: { not: 0 } } } }],
-    };
-    if (query.categoryId) where.categoryId = query.categoryId;
-    if (query.search) {
-      const contains = { contains: query.search, mode: 'insensitive' as const };
-      where.AND = [{ OR: [{ sku: contains }, { name: contains }, { barcode: contains }] }];
+  /** Current balances (no lock) of some products in one warehouse: productId -> quantity. */
+  async balances(
+    productIds: string[],
+    warehouseId: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<Map<string, Dec>> {
+    const rows = await db.stockBalance.findMany({
+      where: { warehouseId, productId: { in: productIds } },
+      select: { productId: true, quantity: true },
+    });
+    return new Map(rows.map((r) => [r.productId, r.quantity]));
+  }
+
+  private async postIn(
+    moves: StockMoveInput[],
+    user: Pick<RequestUser, 'id'>,
+    tx: Prisma.TransactionClient,
+  ): Promise<PostedStockMove[]> {
+    const productIds = [...new Set(moves.map((m) => m.productId))].sort();
+    const warehouseIds = [...new Set(moves.map((m) => m.warehouseId))];
+
+    const products = await tx.$queryRaw<LockedProduct[]>`
+      SELECT id::text AS id, sku, average_cost FROM products
+      WHERE id = ANY(${productIds}::uuid[]) ORDER BY id FOR UPDATE`;
+    if (products.length !== productIds.length) {
+      const found = new Set(products.map((p) => p.id));
+      throw new NotFoundException(
+        `Unknown product: ${productIds.filter((id) => !found.has(id)).join(', ')}`,
+      );
     }
 
-    const [allWarehouses, products] = await Promise.all([
-      this.listWarehouses(),
-      this.prisma.product.findMany({
-        where,
-        select: {
-          id: true,
-          sku: true,
-          name: true,
-          isActive: true,
-          minStock: true,
-          averageCost: true,
-          baseUnit: { select: { id: true, code: true } },
-          category: { select: { id: true, name: true } },
-          stockBalances: { select: { warehouseId: true, quantity: true } },
+    const warehouses = await tx.warehouse.findMany({
+      where: { id: { in: warehouseIds } },
+      select: { id: true, code: true, isActive: true },
+    });
+    if (warehouses.length !== warehouseIds.length) {
+      const found = new Set(warehouses.map((w) => w.id));
+      throw new NotFoundException(
+        `Unknown warehouse: ${warehouseIds.filter((id) => !found.has(id)).join(', ')}`,
+      );
+    }
+    const inactive = warehouses.filter((w) => !w.isActive);
+    if (inactive.length) {
+      throw new BadRequestException(
+        `Warehouse ${inactive.map((w) => w.code).join(', ')} is inactive`,
+      );
+    }
+
+    // Create the missing balance rows, then lock every touched pair.
+    const pairs = [...new Map(moves.map((m) => [balanceKey(m.productId, m.warehouseId), m])).values()]
+      .map((m) => ({ productId: m.productId, warehouseId: m.warehouseId }))
+      .sort((a, b) =>
+        a.productId === b.productId
+          ? a.warehouseId.localeCompare(b.warehouseId)
+          : a.productId.localeCompare(b.productId),
+      );
+    await tx.stockBalance.createMany({
+      data: pairs.map((p) => ({ ...p, quantity: 0 })),
+      skipDuplicates: true,
+    });
+    const pairValues = Prisma.join(
+      pairs.map((p) => Prisma.sql`(${p.productId}::uuid, ${p.warehouseId}::uuid)`),
+    );
+    const locked = await tx.$queryRaw<
+      { product_id: string; warehouse_id: string; quantity: Prisma.Decimal }[]
+    >`
+      SELECT product_id::text AS product_id, warehouse_id::text AS warehouse_id, quantity
+      FROM stock_balances WHERE (product_id, warehouse_id) IN (${pairValues})
+      ORDER BY product_id, warehouse_id FOR UPDATE`;
+
+    const totalsRows = await tx.stockBalance.groupBy({
+      by: ['productId'],
+      where: { productId: { in: productIds } },
+      _sum: { quantity: true },
+    });
+    const settings = await tx.companySettings.findUnique({
+      where: { id: 1 },
+      select: { allowNegativeStock: true },
+    });
+
+    let plan;
+    try {
+      plan = planStockPost(
+        moves,
+        {
+          balances: new Map(
+            locked.map((b) => [balanceKey(b.product_id, b.warehouse_id), D(b.quantity)]),
+          ),
+          costs: new Map(products.map((p) => [p.id, D(p.average_cost)])),
+          totals: new Map(totalsRows.map((t) => [t.productId, D(t._sum.quantity ?? 0)])),
+          labels: new Map(products.map((p) => [p.id, p.sku])),
+          warehouseLabels: new Map(warehouses.map((w) => [w.id, w.code])),
         },
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      }),
-    ]);
-
-    const showCost = canSeeCost(user);
-    const warehouses = query.warehouseId
-      ? allWarehouses.filter((w) => w.id === query.warehouseId)
-      : allWarehouses;
-
-    let totalValue = ZERO;
-    const rows: StockLevelRow[] = [];
-    for (const p of products) {
-      const byWarehouse: Record<string, string> = {};
-      let overall = ZERO;
-      let shown = ZERO;
-      for (const b of p.stockBalances) {
-        overall = overall.plus(b.quantity);
-        if (!query.warehouseId || b.warehouseId === query.warehouseId) {
-          shown = shown.plus(b.quantity);
-          if (!b.quantity.isZero()) byWarehouse[b.warehouseId] = b.quantity.toFixed(4);
-        }
+        settings?.allowNegativeStock ?? false,
+      );
+    } catch (e) {
+      if (e instanceof StockPlanError) {
+        if (e.kind === 'insufficient') throw new UnprocessableEntityException(e.message);
+        throw new BadRequestException(e.message);
       }
-      // Min stock is set per product, so "low" always compares the overall total.
-      const isLow = p.minStock.greaterThan(0) && overall.lessThan(p.minStock);
-      if (!matchesFilter(query.stock, shown, isLow)) continue;
+      throw e;
+    }
 
-      const value = shown.times(p.averageCost);
-      totalValue = totalValue.plus(value);
-      rows.push({
-        product: {
-          id: p.id,
-          sku: p.sku,
-          name: p.name,
-          isActive: p.isActive,
-          baseUnit: p.baseUnit,
-          category: p.category,
-        },
-        byWarehouse,
-        total: shown.toFixed(4),
-        minStock: p.minStock.toFixed(4),
-        isLow,
-        ...(showCost && { value: value.toFixed(2) }),
+    // One millisecond apart, after the latest move of these products (they are locked), so the
+    // ledger order (created_at) is always the posting order.
+    const last = await tx.stockMove.aggregate({
+      where: { productId: { in: productIds } },
+      _max: { createdAt: true },
+    });
+    const start = Math.max(Date.now(), (last._max.createdAt?.getTime() ?? 0) + 1);
+    const at = (i: number) => new Date(start + i);
+    const ids = plan.moves.map(() => randomUUID());
+    await tx.stockMove.createMany({
+      data: plan.moves.map((p, i) => {
+        const m = moves[p.index];
+        return {
+          id: ids[i],
+          createdAt: at(i),
+          productId: p.productId,
+          warehouseId: p.warehouseId,
+          type: p.type,
+          quantity: p.quantity,
+          unitCost: p.unitCost,
+          sourceType: m.sourceType ?? null,
+          sourceId: m.sourceId ?? null,
+          reference: m.reference ?? null,
+          reason: m.reason ?? null,
+          transferId: m.transferId ?? null,
+          createdById: user.id,
+        };
+      }),
+    });
+
+    for (const [key, quantity] of plan.balances) {
+      const [productId, warehouseId] = key.split(':');
+      await tx.stockBalance.update({
+        where: { productId_warehouseId: { productId, warehouseId } },
+        data: { quantity },
       });
     }
-
-    const start = (query.page - 1) * query.pageSize;
-    return {
-      items: rows.slice(start, start + query.pageSize),
-      total: rows.length,
-      page: query.page,
-      pageSize: query.pageSize,
-      warehouses,
-      ...(showCost && { totalValue: totalValue.toFixed(2) }),
-    };
-  }
-
-  /** The ledger, newest first. */
-  async moves(query: StockMovesQueryDto, user: RequestUser): Promise<Paginated<StockMoveRow>> {
-    const where: Prisma.StockMoveWhereInput = {};
-    if (query.productId) where.productId = query.productId;
-    if (query.warehouseId) where.warehouseId = query.warehouseId;
-    if (query.type) where.type = query.type;
-    if (query.from || query.to) {
-      where.createdAt = {
-        ...(query.from && { gte: query.from }),
-        ...(query.to && { lt: query.to }),
-      };
+    for (const [id, averageCost] of plan.costs) {
+      await tx.product.update({ where: { id }, data: { averageCost } });
     }
 
-    const [total, rows] = await this.prisma.$transaction([
-      this.prisma.stockMove.count({ where }),
-      this.prisma.stockMove.findMany({
-        where,
-        include: {
-          product: {
-            select: { id: true, sku: true, name: true, baseUnit: { select: { code: true } } },
-          },
-          warehouse: { select: { id: true, code: true, name: true } },
-          createdBy: { select: { id: true, fullName: true } },
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-    ]);
-
-    const showCost = canSeeCost(user);
-    return {
-      items: rows.map((m) => ({
-        id: m.id,
-        createdAt: m.createdAt.toISOString(),
-        type: m.type,
-        quantity: m.quantity.toFixed(4),
-        ...(showCost && { unitCost: m.unitCost.toFixed(4) }),
-        reference: m.reference,
-        reason: m.reason,
-        product: m.product,
-        warehouse: m.warehouse,
-        createdBy: m.createdBy,
-      })),
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-    };
-  }
-}
-
-export function matchesFilter(filter: StockFilter, qty: Prisma.Decimal, isLow: boolean): boolean {
-  switch (filter) {
-    case 'inStock':
-      return qty.greaterThan(0);
-    case 'out':
-      return qty.lessThanOrEqualTo(0);
-    case 'low':
-      return isLow;
-    default:
-      return true;
+    return plan.moves.map((p, i) => ({
+      id: ids[i],
+      productId: p.productId,
+      warehouseId: p.warehouseId,
+      type: p.type,
+      quantity: p.quantity,
+      unitCost: p.unitCost,
+      balanceAfter: p.balanceAfter,
+      averageCostAfter: p.averageCostAfter,
+      createdAt: at(i),
+    }));
   }
 }

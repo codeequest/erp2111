@@ -2,14 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
 import type { ProductDetail } from '@erp/shared';
+import { Alert, PageHeader, Spinner, useToast } from '@/components/ui';
+import { useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ProductForm } from '@/components/products/product-form';
-import { Breadcrumbs, ErrorBox } from '@/components/products/ui';
+import { useErrorText } from '@/components/products/ui';
 
 export default function EditProductPage() {
+  const t = useT('products');
+  const tc = useT('common');
+  const toast = useToast();
+  const errorText = useErrorText();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { can } = useAuth();
@@ -19,34 +24,38 @@ export default function EditProductPage() {
   useEffect(() => {
     api<ProductDetail>(`/inventory/products/${id}`)
       .then(setProduct)
-      .catch((e: Error) => setError(e.message));
-  }, [id]);
+      .catch((e) => setError(errorText(e)));
+  }, [id, errorText]);
 
   const detailHref = `/inventory/products/${id}`;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <Breadcrumbs
-          trail={[
-            { label: 'Products', href: '/inventory/products' },
-            { label: product?.name ?? '…', href: detailHref },
-            { label: 'Edit' },
-          ]}
-        />
-        <h1 className="mt-2 text-2xl font-semibold text-slate-900">Edit product</h1>
-      </div>
+      <PageHeader
+        module="inventory"
+        breadcrumbs={[
+          { label: t('title'), href: '/inventory/products' },
+          { label: product?.name ?? '…', href: detailHref },
+          { label: tc('actions.edit') },
+        ]}
+        title={t('edit')}
+      />
       {!can('inventory.product.write') ? (
-        <ErrorBox message="You need the inventory.product.write permission to edit products." />
+        <Alert tone="error">{tc('errors.forbidden')}</Alert>
       ) : error ? (
-        <ErrorBox message={error} />
+        <Alert tone="error">{error}</Alert>
       ) : !product ? (
-        <Loader2 className="mx-auto size-6 animate-spin text-slate-400" />
+        <div className="grid place-items-center py-16">
+          <Spinner label={tc('labels.loading')} />
+        </div>
       ) : (
         <ProductForm
           product={product}
           cancelHref={detailHref}
-          onSaved={() => router.push(detailHref)}
+          onSaved={() => {
+            toast.success(tc('toast.saved'));
+            router.push(detailHref);
+          }}
         />
       )}
     </div>

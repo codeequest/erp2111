@@ -4,7 +4,6 @@ import {
   Controller,
   Delete,
   Get,
-  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -12,12 +11,21 @@ import {
   Post,
   Put,
   Query,
-  StreamableFile,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
+import { sendXlsx, XLSX_MIME } from '../../common/excel';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { RequestUser } from '../../common/types/request-user';
@@ -28,16 +36,16 @@ import {
   ListProductsQueryDto,
   UpdateProductDto,
 } from './dto/product.dto';
-import { XLSX_MIME, isXlsx } from '../../common/xlsx';
 import { ProductsService } from './products.service';
-import { BulkProductDto, ImportQueryDto } from './dto/phase3.dto';
+import { BulkPriceDto, BulkProductDto, ImportQueryDto } from './dto/phase3.dto';
 import { MAX_IMAGE_BYTES, ProductBulkService, UploadedFileData } from './product-bulk.service';
 import { ProductHistoryService } from './product-history.service';
 import { ProductTransferService } from './product-transfer.service';
 import { PriceListsService } from './price-lists.service';
 import { LabelsQueryDto } from './dto/price-list.dto';
 
-const CSV_LIMIT_BYTES = 10 * 1024 * 1024;
+/** Upload limit of the import file (CSV or .xlsx). */
+const IMPORT_LIMIT_BYTES = 10 * 1024 * 1024;
 
 const FILE_BODY = {
   schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
@@ -72,32 +80,45 @@ export class ProductsController {
 
   @Get('export')
   @RequirePermissions('inventory.product.read')
+  @ApiProduces('text/csv', XLSX_MIME)
   @ApiOperation({
-    summary: 'Download the products matching the list filters as CSV or Excel (format=xlsx)',
+    summary:
+      'Download the products matching the list filters as CSV (default) or .xlsx (format=xlsx). ' +
+      'Cost columns only with inventory.cost.view',
   })
-  async export(@Query() query: ExportProductsQueryDto, @CurrentUser() user: RequestUser) {
-    const date = new Date().toISOString().slice(0, 10);
+  async export(
+    @Query() query: ExportProductsQueryDto,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
     if (query.format === 'xlsx') {
-      const file = await this.transferService.exportXlsx(query, user);
-      return new StreamableFile(file, {
-        type: XLSX_MIME,
-        disposition: `attachment; filename="products-${date}.xlsx"`,
-      });
+      sendXlsx(res, 'products.xlsx', await this.transferService.exportXlsx(query, user));
+      return;
     }
     const csv = await this.transferService.exportCsv(query, user);
-    return new StreamableFile(Buffer.from(csv, 'utf8'), {
-      type: 'text/csv; charset=utf-8',
-      disposition: `attachment; filename="products-${date}.csv"`,
-    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="products.csv"');
+    res.send(csv);
   }
 
-  @Get('import-template')
+  @Get('import/template')
   @RequirePermissions('inventory.product.write')
-  @Header('Content-Type', XLSX_MIME)
-  @Header('Content-Disposition', 'attachment; filename="products-template.xlsx"')
-  @ApiOperation({ summary: 'Excel template for the product import (columns + one example row)' })
-  async importTemplate() {
-    return new StreamableFile(await this.transferService.importTemplateXlsx());
+  @ApiProduces(XLSX_MIME)
+  @ApiOperation({ summary: 'Download the .xlsx import template (with the existing lists)' })
+  async importTemplate(@CurrentUser() user: RequestUser, @Res() res: Response) {
+    sendXlsx(res, 'products-import-template.xlsx', await this.transferService.templateXlsx(user));
+  }
+
+  @Post('bulk-price')
+  @HttpCode(200)
+  @RequirePermissions('inventory.product.write')
+  @ApiOperation({
+    summary:
+      'Sale and / or purchase price ± % for a category (optionally with sub-categories) or a ' +
+      'selection; dryRun previews',
+  })
+  bulkPrice(@Body() dto: BulkPriceDto, @CurrentUser() user: RequestUser) {
+    return this.bulkService.bulkPrice(dto, user);
   }
 
   @Post('bulk')
@@ -159,8 +180,8 @@ export class ProductsController {
   @Get(':id/history')
   @RequirePermissions('inventory.product.read')
   @ApiOperation({ summary: 'Change history of a product (latest 100 changes)' })
-  history(@Param('id', ParseUUIDPipe) id: string) {
-    return this.historyService.history(id);
+  history(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
+    return this.historyService.history(id, user);
   }
 
   @Post(':id/image')
@@ -215,26 +236,20 @@ export class ProductsController {
   @Post('import')
   @HttpCode(200)
   @RequirePermissions('inventory.product.write')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: CSV_LIMIT_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMPORT_LIMIT_BYTES } }))
   @ApiConsumes('multipart/form-data')
   @ApiBody(FILE_BODY)
   @ApiOperation({
     summary:
-      'Import products from CSV or Excel (.xlsx), matched by SKU. dryRun=true (default) only previews.',
+      'Import products from CSV or .xlsx (first sheet), matched by SKU. ' +
+      'dryRun=true (default) only previews; dryRun=false writes the valid rows.',
   })
   import(
     @Query() query: ImportQueryDto,
     @UploadedFile() file: UploadedFileData | undefined,
     @CurrentUser() user: RequestUser,
   ) {
-    if (!file) throw new BadRequestException('Attach a CSV or Excel file in the "file" field');
-    const name = file.originalname.toLowerCase();
-    if (name.endsWith('.xls')) {
-      throw new BadRequestException('Old .xls files are not supported: save the file as .xlsx');
-    }
-    if (name.endsWith('.xlsx') || isXlsx(file.buffer)) {
-      return this.transferService.importXlsx(file.buffer, query.dryRun, user);
-    }
-    return this.transferService.importCsv(file.buffer.toString('utf8'), query.dryRun, user);
+    if (!file) throw new BadRequestException('Attach a CSV or .xlsx file in the "file" field');
+    return this.transferService.importFile(file.buffer, query.dryRun, user);
   }
 }

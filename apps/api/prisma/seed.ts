@@ -2,13 +2,14 @@
  * Seeds reference data. Safe to run several times (idempotent upserts).
  *
  *  - all permissions from @erp/shared
- *  - default roles and their permissions (Admin always gets every permission)
+ *  - default roles: permissions set at creation only (later edits made in the admin UI
+ *    are kept); the Admin role always gets every permission, new ones included
  *  - the first admin user (SEED_ADMIN_* env vars)
  *  - company settings, a base unit, a main warehouse, document numbering
  */
 import { DocumentType, PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
-import { DEFAULT_ROLES, PERMISSION_DEFINITIONS } from '@erp/shared';
+import { ADMIN_ROLE_NAME, DEFAULT_ROLES, PERMISSION_DEFINITIONS } from '@erp/shared';
 
 const prisma = new PrismaClient();
 
@@ -45,23 +46,32 @@ async function seedRoles() {
   const idByCode = new Map(permissions.map((p) => [p.code, p.id]));
 
   for (const role of DEFAULT_ROLES) {
+    const isAdmin = role.name === ADMIN_ROLE_NAME;
     const existing = await prisma.role.findUnique({ where: { name: role.name } });
-    // Only the Admin role is re-synced on every seed; other roles keep
-    // whatever the admin changed in the UI once they exist.
-    if (existing && !role.isSystem) continue;
 
-    const saved = await prisma.role.upsert({
-      where: { name: role.name },
-      update: { description: role.description, isSystem: role.isSystem },
-      create: { name: role.name, description: role.description, isSystem: role.isSystem },
-    });
-    await prisma.rolePermission.deleteMany({ where: { roleId: saved.id } });
-    await prisma.rolePermission.createMany({
-      data: role.permissions.map((code) => ({
-        roleId: saved.id,
-        permissionId: idByCode.get(code)!,
-      })),
-    });
+    if (!existing) {
+      // Default permissions are set only when the role is created; afterwards the
+      // admin UI owns them and the seed (run on every API start) never touches them.
+      const codes = isAdmin ? permissions.map((p) => p.code) : role.permissions;
+      await prisma.role.create({
+        data: {
+          name: role.name,
+          description: role.description,
+          isSystem: role.isSystem,
+          permissions: { create: codes.map((code) => ({ permissionId: idByCode.get(code)! })) },
+        },
+      });
+      continue;
+    }
+
+    if (isAdmin) {
+      // Admin always holds every permission, including ones added since the last seed.
+      await prisma.role.update({ where: { id: existing.id }, data: { isSystem: true } });
+      await prisma.rolePermission.createMany({
+        data: permissions.map((p) => ({ roleId: existing.id, permissionId: p.id })),
+        skipDuplicates: true,
+      });
+    }
   }
   console.log(`✔ ${DEFAULT_ROLES.length} default roles`);
 }
@@ -104,8 +114,13 @@ async function seedReferenceData() {
   await prisma.warehouse.upsert({
     where: { code: 'MAIN' },
     update: {},
-    create: { code: 'MAIN', name: 'Main warehouse' },
+    create: { code: 'MAIN', name: 'Main warehouse', isDefault: true },
   });
+
+  // Exactly one default warehouse: if none is flagged yet, flag MAIN.
+  if ((await prisma.warehouse.count({ where: { isDefault: true } })) === 0) {
+    await prisma.warehouse.update({ where: { code: 'MAIN' }, data: { isDefault: true } });
+  }
 
   const year = new Date().getFullYear();
   for (const [docType, prefix] of Object.entries(SEQUENCE_PREFIXES) as [DocumentType, string][]) {

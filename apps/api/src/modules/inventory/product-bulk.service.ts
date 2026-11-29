@@ -1,14 +1,30 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { BulkProductResult, ProductDetail } from '@erp/shared';
+import type {
+  BulkPriceChange,
+  BulkPriceResult,
+  BulkProductResult,
+  ProductDetail,
+} from '@erp/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RequestUser } from '../../common/types/request-user';
 import { audit } from '../../common/audit';
-import { BulkProductDto } from './dto/phase3.dto';
+import { BulkPriceDto, BulkProductDto } from './dto/phase3.dto';
 import { ProductsService } from './products.service';
+import { CatalogService } from './catalog.service';
+import { adjustPrice } from './product-margin';
+
+/** Most products one bulk price change may touch (category scope). */
+export const MAX_BULK_PRICE = 5000;
+const SAMPLE_SIZE = 50;
 
 /** The parts of an uploaded file we use (multer's file object). */
 export interface UploadedFileData {
@@ -54,6 +70,7 @@ export class ProductBulkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly products: ProductsService,
+    private readonly catalog: CatalogService,
   ) {}
 
   // ── Bulk actions ───────────────────────────────────────────────────────────
@@ -124,6 +141,113 @@ export class ProductBulkService {
       { timeout: 60_000 },
     );
     return { updated, skipped: rows.length - updated };
+  }
+
+  /**
+   * Sale and / or purchase price ± % on a category (optionally with its sub-categories) or a
+   * selection, rounded to the chosen step. dryRun only counts and previews. Otherwise every
+   * changed product is updated with its own AuditLog row, all in one transaction.
+   */
+  async bulkPrice(dto: BulkPriceDto, user: RequestUser): Promise<BulkPriceResult> {
+    const sale = dto.target === 'sale' || dto.target === 'both';
+    const purchase = dto.target === 'purchase' || dto.target === 'both';
+    if (purchase && !user.permissions.has('inventory.cost.view')) {
+      throw new ForbiddenException('Changing purchase prices requires inventory.cost.view');
+    }
+    const percent = new Prisma.Decimal(dto.percent);
+    if (percent.lte(-90) || percent.gt(1000)) {
+      throw new BadRequestException('percent must be between -90 and 1000');
+    }
+    const step = new Prisma.Decimal(dto.rounding);
+
+    let where: Prisma.ProductWhereInput;
+    if (dto.scope === 'selection') {
+      const ids = [...new Set(dto.ids ?? [])];
+      where = { id: { in: ids } };
+      const found = await this.prisma.product.count({ where });
+      if (found !== ids.length) throw new NotFoundException('Some products no longer exist');
+    } else {
+      const categoryId = dto.categoryId!;
+      if (!(await this.prisma.category.count({ where: { id: categoryId } }))) {
+        throw new NotFoundException('Category not found');
+      }
+      const categoryIds = dto.includeSubcategories
+        ? await this.catalog.categoryAndDescendantIds(categoryId)
+        : [categoryId];
+      where = {
+        categoryId: { in: categoryIds },
+        ...(dto.includeInactive ? {} : { isActive: true }),
+      };
+    }
+
+    const rows = await this.prisma.product.findMany({
+      where,
+      select: { id: true, sku: true, name: true, salePrice: true, purchasePrice: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    if (rows.length > MAX_BULK_PRICE) {
+      throw new BadRequestException(
+        `${rows.length} products match; at most ${MAX_BULK_PRICE} can be changed at once`,
+      );
+    }
+
+    const planned = rows.flatMap((p) => {
+      const change: BulkPriceChange = { id: p.id, sku: p.sku, name: p.name };
+      const data: { salePrice?: Prisma.Decimal; purchasePrice?: Prisma.Decimal } = {};
+      if (sale) {
+        const to = adjustPrice(p.salePrice, percent, step);
+        if (!to.eq(p.salePrice)) {
+          data.salePrice = to;
+          change.salePrice = { from: p.salePrice.toString(), to: to.toString() };
+        }
+      }
+      if (purchase) {
+        const to = adjustPrice(p.purchasePrice, percent, step);
+        if (!to.eq(p.purchasePrice)) {
+          data.purchasePrice = to;
+          change.purchasePrice = { from: p.purchasePrice.toString(), to: to.toString() };
+        }
+      }
+      return Object.keys(data).length ? [{ change, data }] : [];
+    });
+
+    if (!dto.dryRun && planned.length) {
+      await this.prisma.$transaction(
+        async (tx) => {
+          for (const { change, data } of planned) {
+            await tx.product.update({ where: { id: change.id }, data });
+            const before: Record<string, string> = {};
+            const after: Record<string, string> = {};
+            if (change.salePrice) {
+              before.salePrice = change.salePrice.from;
+              after.salePrice = change.salePrice.to;
+            }
+            if (change.purchasePrice) {
+              before.purchasePrice = change.purchasePrice.from;
+              after.purchasePrice = change.purchasePrice.to;
+            }
+            await audit(
+              tx,
+              user,
+              `bulk price ${dto.percent}%`,
+              'Product',
+              change.id,
+              before,
+              after,
+            );
+          }
+        },
+        { timeout: 120_000 },
+      );
+    }
+
+    return {
+      dryRun: !!dto.dryRun,
+      matched: rows.length,
+      updated: planned.length,
+      unchanged: rows.length - planned.length,
+      sample: planned.slice(0, SAMPLE_SIZE).map((p) => p.change),
+    };
   }
 
   // ── Images ─────────────────────────────────────────────────────────────────

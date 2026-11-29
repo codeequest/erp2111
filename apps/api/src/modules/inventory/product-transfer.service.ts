@@ -1,7 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  PRODUCT_COST_EXPORT_COLUMNS,
+  PRODUCT_COST_IMPORT_COLUMNS,
   PRODUCT_CSV_COLUMNS,
+  PRODUCT_XLSX_HEADERS,
   type ImportReport,
   type ImportRowAction,
   type ImportRowResult,
@@ -10,36 +13,57 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RequestUser } from '../../common/types/request-user';
 import { audit } from '../../common/audit';
 import { detectDelimiter, parseCsv, toCsv } from '../../common/csv';
-import { readXlsxTable, writeXlsx } from '../../common/xlsx';
+import {
+  type CellInput,
+  type WorkbookColumn,
+  isXlsx,
+  normaliseHeader,
+  readSheet,
+  writeWorkbook,
+} from '../../common/excel';
 import { CatalogService } from './catalog.service';
 import { ListProductsQueryDto } from './dto/product.dto';
-import { ProductsService } from './products.service';
+import { ProductsService, costFields } from './products.service';
 
 export const MAX_IMPORT_ROWS = 5000;
 
-const XLSX_WIDTHS: Record<string, number> = {
-  sku: 16,
-  barcode: 18,
-  name: 36,
-  description: 40,
-  category: 24,
-  base_unit: 10,
-  tax_rate: 14,
-  active: 8,
+const IMPORT_COLUMNS = [...PRODUCT_CSV_COLUMNS, ...PRODUCT_COST_IMPORT_COLUMNS] as const;
+type Column = (typeof IMPORT_COLUMNS)[number];
+type ExportColumn =
+  (typeof PRODUCT_CSV_COLUMNS)[number] | (typeof PRODUCT_COST_EXPORT_COLUMNS)[number];
+
+/** A file to import, whatever its format: rows keyed by normalised header. */
+export interface ImportTable {
+  headers: string[];
+  rows: { line: number; values: Record<string, string> }[];
+}
+
+/** Excel number formats of the money / quantity columns. */
+const MONEY = '#,##0.00##';
+const XLSX_FORMATS: Partial<Record<ExportColumn, string>> = {
+  sale_price: MONEY,
+  purchase_price: MONEY,
+  average_cost: MONEY,
+  cost: MONEY,
+  profit: MONEY,
+  margin_percent: '0.00',
 };
-
-const XLSX_INSTRUCTIONS = [
-  'Importing products from this workbook',
-  '',
-  '• Edit the "Products" sheet, then use Products › Import. Do not rename the column headers.',
-  '• Products are matched by SKU: a known SKU is updated, an unknown SKU creates a product (name, base_unit and sale_price are then required).',
-  '• Delete a column to leave its values unchanged. An empty cell clears barcode, description, category or tax_rate.',
-  '• category is a path that must already exist, e.g. "Food › Oils" (or "Food > Oils").',
-  '• active is yes or no. average_cost is informative only and is ignored by the import.',
-  '• You first get a preview; nothing is saved until you confirm. Rows with errors are skipped.',
-];
-
-type Column = (typeof PRODUCT_CSV_COLUMNS)[number];
+const XLSX_WIDTHS: Partial<Record<ExportColumn, number>> = {
+  sku: 16,
+  barcode: 16,
+  name: 32,
+  description: 40,
+  category: 28,
+};
+const NUMERIC_COLUMNS = new Set<ExportColumn>([
+  'sale_price',
+  'min_stock',
+  'purchase_price',
+  'average_cost',
+  'cost',
+  'profit',
+  'margin_percent',
+]);
 
 const DECIMAL = /^\d{1,14}(\.\d{1,4})?$/;
 const TRUE_WORDS = new Set(['yes', 'y', 'true', '1', 'active', 'oui', 'نعم']);
@@ -56,6 +80,7 @@ interface RowValues {
   taxRateId?: string | null;
   salePrice?: string;
   minStock?: string;
+  purchasePrice?: string;
   isActive?: boolean;
 }
 
@@ -70,6 +95,7 @@ interface ExistingProduct {
   taxRateId: string | null;
   salePrice: Prisma.Decimal;
   minStock: Prisma.Decimal;
+  purchasePrice: Prisma.Decimal;
   isActive: boolean;
 }
 
@@ -84,57 +110,8 @@ export class ProductTransferService {
 
   // ── Export ─────────────────────────────────────────────────────────────────
 
-  async exportCsv(query: ListProductsQueryDto, user: RequestUser): Promise<string> {
-    const { header, lines } = await this.exportTable(query, user);
-    return toCsv([header, ...lines]);
-  }
-
-  /** Same columns as the CSV, so an exported workbook can be edited and imported back. */
-  async exportXlsx(query: ListProductsQueryDto, user: RequestUser): Promise<Buffer> {
-    const { header, lines } = await this.exportTable(query, user);
-    const numeric = new Set(['sale_price', 'min_stock', 'average_cost']);
-    const numCols = header.flatMap((h, i) => (numeric.has(h) ? [i] : []));
-    const rows = lines.map((line) =>
-      line.map((v, i) => (numCols.includes(i) && v !== null ? Number(v) : v)),
-    );
-    return writeXlsx([
-      {
-        name: 'Products',
-        rows: [header, ...rows],
-        widths: header.map((h) => XLSX_WIDTHS[h] ?? 14),
-        numFmt: Object.fromEntries(numCols.map((i) => [i, '#,##0.00##'])),
-      },
-      { name: 'Instructions', rows: XLSX_INSTRUCTIONS.map((l) => [l]), widths: [110] },
-    ]);
-  }
-
-  /** An empty workbook with the import columns and one example row. */
-  importTemplateXlsx(): Promise<Buffer> {
-    return writeXlsx([
-      {
-        name: 'Products',
-        rows: [
-          [...PRODUCT_CSV_COLUMNS],
-          [
-            'SKU-0001',
-            '6190000000011',
-            'Olive oil 1L',
-            'Extra virgin',
-            'Food › Oils',
-            'PCS',
-            'VAT 19%',
-            12.5,
-            5,
-            'yes',
-          ],
-        ],
-        widths: PRODUCT_CSV_COLUMNS.map((h) => XLSX_WIDTHS[h] ?? 14),
-      },
-      { name: 'Instructions', rows: XLSX_INSTRUCTIONS.map((l) => [l]), widths: [110] },
-    ]);
-  }
-
-  private async exportTable(query: ListProductsQueryDto, user: RequestUser) {
+  /** The products matching the list filters (cost columns only with inventory.cost.view). */
+  private async exportRecords(query: ListProductsQueryDto, user: RequestUser) {
     const canSeeCost = user.permissions.has('inventory.cost.view');
     const where = await this.products.buildWhere(query);
     const rows = await this.prisma.product.findMany({
@@ -144,73 +121,169 @@ export class ProductTransferService {
     });
     const paths = new Map((await this.catalog.listCategories(true)).map((c) => [c.id, c.path]));
 
-    const header: string[] = [...PRODUCT_CSV_COLUMNS];
-    if (canSeeCost) header.push('average_cost');
-    const lines = rows.map((p) => {
-      const line: (string | null)[] = [
-        p.sku,
-        p.barcode,
-        p.name,
-        p.description,
-        p.categoryId ? (paths.get(p.categoryId) ?? null) : null,
-        p.baseUnit.code,
-        p.taxRate?.name ?? null,
-        p.salePrice.toString(),
-        p.minStock.toString(),
-        p.isActive ? 'yes' : 'no',
-      ];
-      if (canSeeCost) line.push(p.averageCost.toString());
-      return line;
+    const columns: ExportColumn[] = [...PRODUCT_CSV_COLUMNS];
+    if (canSeeCost) columns.push(...PRODUCT_COST_EXPORT_COLUMNS);
+    const records = rows.map((p) => {
+      const r: Partial<Record<ExportColumn, string | null>> = {
+        sku: p.sku,
+        barcode: p.barcode,
+        name: p.name,
+        description: p.description,
+        category: p.categoryId ? (paths.get(p.categoryId) ?? null) : null,
+        base_unit: p.baseUnit.code,
+        tax_rate: p.taxRate?.name ?? null,
+        sale_price: p.salePrice.toString(),
+        min_stock: p.minStock.toString(),
+        active: p.isActive ? 'yes' : 'no',
+      };
+      if (canSeeCost) {
+        const c = costFields(p);
+        r.purchase_price = c.purchasePrice;
+        r.average_cost = c.averageCost;
+        r.cost = c.cost;
+        r.profit = c.profit;
+        r.margin_percent = c.marginPercent;
+      }
+      return r;
     });
-    return { header, lines };
+    return { columns, records };
+  }
+
+  async exportCsv(query: ListProductsQueryDto, user: RequestUser): Promise<string> {
+    const { columns, records } = await this.exportRecords(query, user);
+    return toCsv([columns, ...records.map((r) => columns.map((c) => r[c] ?? null))]);
+  }
+
+  async exportXlsx(query: ListProductsQueryDto, user: RequestUser): Promise<Buffer> {
+    const { columns, records } = await this.exportRecords(query, user);
+    return writeWorkbook([
+      {
+        name: 'Products',
+        columns: columns.map(xlsxColumn),
+        rows: records.map((r) => {
+          const row: Record<string, CellInput> = {};
+          for (const c of columns) {
+            const v = r[c] ?? null;
+            // Numbers stay numbers in Excel; codes (SKU, barcode) stay text.
+            row[c] = v !== null && NUMERIC_COLUMNS.has(c) ? Number(v) : v;
+          }
+          return row;
+        }),
+      },
+    ]);
+  }
+
+  /**
+   * Import template: the "Products" sheet (headers + one example row) is the one read back;
+   * the "Lists" sheet shows the categories, units and tax rates that can be used.
+   */
+  async templateXlsx(user: RequestUser): Promise<Buffer> {
+    const canSeeCost = user.permissions.has('inventory.cost.view');
+    const [categories, units, taxes] = await Promise.all([
+      this.catalog.listCategories(false),
+      this.prisma.unit.findMany({ orderBy: { code: 'asc' } }),
+      this.prisma.taxRate.findMany({ where: { isActive: true }, orderBy: { rate: 'asc' } }),
+    ]);
+    const columns: Column[] = [...PRODUCT_CSV_COLUMNS];
+    if (canSeeCost) columns.push(...PRODUCT_COST_IMPORT_COLUMNS);
+
+    const example: Record<string, CellInput> = {
+      sku: 'SKU-0001',
+      barcode: '',
+      name: 'Example product',
+      description: '',
+      category: categories[0]?.path ?? '',
+      base_unit: units[0]?.code ?? 'PCS',
+      tax_rate: taxes[0]?.name ?? '',
+      sale_price: 12.5,
+      min_stock: 0,
+      active: 'yes',
+      purchase_price: 9.2,
+    };
+    const listRows = Array.from(
+      { length: Math.max(categories.length, units.length, taxes.length) },
+      (_, i) => ({
+        category: categories[i]?.path ?? null,
+        unitCode: units[i]?.code ?? null,
+        unitName: units[i]?.name ?? null,
+        taxName: taxes[i]?.name ?? null,
+        taxRate: taxes[i] ? taxes[i].rate.toNumber() : null,
+      }),
+    );
+    return writeWorkbook([
+      { name: 'Products', columns: columns.map(xlsxColumn), rows: [example] },
+      {
+        name: 'Lists',
+        columns: [
+          { header: 'Category', key: 'category', width: 36 },
+          { header: 'Unit code', key: 'unitCode', width: 12 },
+          { header: 'Unit name', key: 'unitName', width: 20 },
+          { header: 'Tax rate', key: 'taxName', width: 20 },
+          { header: 'Rate %', key: 'taxRate', numFmt: '0.00' },
+        ],
+        rows: listRows,
+      },
+    ]);
   }
 
   // ── Import ─────────────────────────────────────────────────────────────────
 
+  /** Imports an uploaded .xlsx (first sheet) or CSV file, told apart by its first bytes. */
+  async importFile(buffer: Buffer, dryRun: boolean, user: RequestUser): Promise<ImportReport> {
+    if (isXlsx(buffer)) {
+      const sheet = await readSheet(buffer, { maxRows: MAX_IMPORT_ROWS });
+      return this.importTable(sheet, 'xlsx', false, dryRun, user);
+    }
+    return this.importCsv(buffer.toString('utf8'), dryRun, user);
+  }
+
+  async importCsv(text: string, dryRun: boolean, user: RequestUser): Promise<ImportReport> {
+    const delimiter = detectDelimiter(text);
+    const table = parseCsv(text, delimiter);
+    if (table.length - 1 > MAX_IMPORT_ROWS) {
+      throw new BadRequestException(`At most ${MAX_IMPORT_ROWS} rows can be imported at once`);
+    }
+    const headers = (table[0] ?? []).map(normaliseHeader);
+    const rows = table.slice(1).map((cells, i) => {
+      const values: Record<string, string> = {};
+      headers.forEach((h, at) => {
+        if (h && !(h in values)) values[h] = cells[at] ?? '';
+      });
+      return { line: i + 2, values };
+    });
+    // Excel in comma-decimal locales writes "12,50" in ";" files.
+    return this.importTable({ headers, rows }, 'csv', delimiter === ';', dryRun, user);
+  }
+
   /**
-   * Creates or updates products from a CSV, matched by SKU (case-insensitive).
+   * Creates or updates products, matched by SKU (case-insensitive).
    * Only the columns present in the file are changed. An empty cell clears an
    * optional field (barcode, description, category, tax rate).
    * With dryRun nothing is written; otherwise the valid rows are written in a
-   * single transaction and the invalid ones are skipped.
+   * single transaction (one AuditLog row per product) and the invalid ones are skipped.
    */
-  async importCsv(text: string, dryRun: boolean, user: RequestUser): Promise<ImportReport> {
-    const delimiter = detectDelimiter(text);
-    // Excel in comma-decimal locales writes "12,50" in ";" files.
-    return this.importTable(parseCsv(text, delimiter), delimiter === ';', dryRun, user);
-  }
-
-  /** Same rules as the CSV import; reads the "Products" sheet, or the first one. */
-  async importXlsx(file: Buffer, dryRun: boolean, user: RequestUser): Promise<ImportReport> {
-    let table: string[][];
-    try {
-      table = await readXlsxTable(file, 'Products');
-    } catch {
-      throw new BadRequestException('The file is not a valid Excel (.xlsx) workbook');
-    }
-    // Numbers typed as text in a French Excel ("12,50") are accepted too.
-    return this.importTable(table, true, dryRun, user);
-  }
-
-  private async importTable(
-    table: string[][],
+  async importTable(
+    table: ImportTable,
+    format: 'csv' | 'xlsx',
     commaDecimals: boolean,
     dryRun: boolean,
     user: RequestUser,
   ): Promise<ImportReport> {
-    if (table.length < 2) throw new BadRequestException('The file has no product rows');
-    if (table.length - 1 > MAX_IMPORT_ROWS) {
+    if (!table.rows.length) throw new BadRequestException('The file has no product rows');
+    if (table.rows.length > MAX_IMPORT_ROWS) {
       throw new BadRequestException(`At most ${MAX_IMPORT_ROWS} rows can be imported at once`);
     }
-
-    const header = table[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, '_'));
-    const index = new Map<Column, number>();
-    header.forEach((h, i) => {
-      if ((PRODUCT_CSV_COLUMNS as readonly string[]).includes(h)) index.set(h as Column, i);
-    });
-    if (!index.has('sku')) {
+    const present = new Set(
+      table.headers.filter((h): h is Column => (IMPORT_COLUMNS as readonly string[]).includes(h)),
+    );
+    if (!present.has('sku')) {
       throw new BadRequestException(
         `The first line must contain column names, including "sku". Expected: ${PRODUCT_CSV_COLUMNS.join(', ')}`,
+      );
+    }
+    if (present.has('purchase_price') && !user.permissions.has('inventory.cost.view')) {
+      throw new ForbiddenException(
+        'The purchase_price column requires inventory.cost.view: remove it from the file',
       );
     }
 
@@ -222,12 +295,9 @@ export class ProductTransferService {
     const skusInFile = new Map<string, number>();
     const barcodesInFile = new Map<string, number>();
 
-    table.slice(1).forEach((cells, i) => {
-      const line = i + 2;
-      const get = (c: Column): string | undefined => {
-        const at = index.get(c);
-        return at === undefined ? undefined : (cells[at] ?? '').trim();
-      };
+    table.rows.forEach(({ line, values: cells }) => {
+      const get = (c: Column): string | undefined =>
+        present.has(c) ? (cells[c] ?? '').trim() : undefined;
       const errors: string[] = [];
       const sku = get('sku') ?? '';
       const values: RowValues = { sku };
@@ -297,11 +367,12 @@ export class ProductTransferService {
       for (const [col, field] of [
         ['sale_price', 'salePrice'],
         ['min_stock', 'minStock'],
+        ['purchase_price', 'purchasePrice'],
       ] as const) {
         const raw = get(col);
         if (raw === undefined) continue;
         const v = num(raw);
-        if (!v) continue; // empty = keep the current value (new product: min_stock 0)
+        if (!v) continue; // empty = keep the current value (new product: min_stock / purchase_price 0)
         if (!DECIMAL.test(v)) errors.push(`${col} "${raw}" is not a valid number`);
         else values[field] = v;
       }
@@ -329,8 +400,9 @@ export class ProductTransferService {
         errors.push('base_unit cannot change: the product already has stock movements');
       }
 
+      const label = values.name ?? existing?.name ?? (get('name') || null);
       if (errors.length) {
-        results.push({ line, sku, action: 'error', errors, changes: [] });
+        results.push({ line, sku, name: label, action: 'error', errors, changes: [] });
         return;
       }
       const changes = existing ? changedFields(existing, values) : [];
@@ -339,7 +411,7 @@ export class ProductTransferService {
         : changes.length
           ? 'update'
           : 'unchanged';
-      results.push({ line, sku, action, errors: [], changes });
+      results.push({ line, sku, name: label, action, errors: [], changes });
       if (action !== 'unchanged') planned.push({ values, existing, line });
     });
 
@@ -352,7 +424,7 @@ export class ProductTransferService {
       error: 0,
     };
     for (const r of results) totals[r.action]++;
-    return { dryRun, totals, rows: results };
+    return { dryRun, format, totals, rows: results };
   }
 
   private async write(
@@ -387,6 +459,7 @@ export class ProductTransferService {
                 categoryId: rest.categoryId ?? null,
                 taxRateId: rest.taxRateId ?? null,
                 minStock: rest.minStock ?? '0',
+                purchasePrice: rest.purchasePrice ?? '0',
                 isActive: rest.isActive ?? true,
               },
             });
@@ -399,6 +472,7 @@ export class ProductTransferService {
               categoryId: created.categoryId,
               taxRateId: created.taxRateId,
               minStock: created.minStock.toString(),
+              purchasePrice: created.purchasePrice.toString(),
               isActive: created.isActive,
             });
           }
@@ -423,6 +497,7 @@ export class ProductTransferService {
           taxRateId: true,
           salePrice: true,
           minStock: true,
+          purchasePrice: true,
           isActive: true,
         },
       }),
@@ -495,4 +570,13 @@ function changedFields(existing: ExistingProduct, values: RowValues): string[] {
     if (!same) out.push(field);
   }
   return out;
+}
+
+function xlsxColumn(c: ExportColumn): WorkbookColumn {
+  return {
+    header: PRODUCT_XLSX_HEADERS[c],
+    key: c,
+    width: XLSX_WIDTHS[c] ?? Math.max(12, PRODUCT_XLSX_HEADERS[c].length + 2),
+    numFmt: XLSX_FORMATS[c],
+  };
 }

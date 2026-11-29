@@ -1,38 +1,67 @@
-import { Controller, Get, Post, Patch, Param, ParseUUIDPipe } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseBoolPipe,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
-import { notImplemented } from '../../common/not-implemented';
-import type { WarehouseDto } from '@erp/shared';
-import { StockService } from './stock.service';
+import { RequestUser } from '../../common/types/request-user';
+import { WarehousesService } from './warehouses.service';
+import { CreateWarehouseDto, UpdateWarehouseDto } from './dto/reference.dto';
 
-/**
- * GET is built (used by the stock screens). Create / update still answer 501.
- * Routes and permissions are final; replace notImplemented(...) with calls to
- * InventoryService and add DTOs (class-validator) for request bodies.
- */
 @ApiTags('Inventory · Warehouses')
 @Controller('inventory/warehouses')
 export class WarehousesController {
-  constructor(private readonly stock: StockService) {}
+  constructor(private readonly warehouses: WarehousesService) {}
 
   @Get()
   @RequirePermissions('inventory.stock.read')
-  @ApiOperation({ summary: 'List active warehouses (and inactive ones that still hold stock)' })
-  findAll(): Promise<WarehouseDto[]> {
-    return this.stock.listWarehouses();
+  @ApiOperation({ summary: 'List warehouses (default first, then by code)' })
+  @ApiQuery({ name: 'includeInactive', required: false, type: Boolean })
+  findAll(
+    @Query('includeInactive', new ParseBoolPipe({ optional: true })) includeInactive?: boolean,
+  ) {
+    return this.warehouses.list(includeInactive ?? false);
+  }
+
+  @Get(':id')
+  @RequirePermissions('inventory.stock.read')
+  @ApiOperation({ summary: 'Get a warehouse' })
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.warehouses.get(id);
   }
 
   @Post()
   @RequirePermissions('inventory.warehouse.manage')
-  @ApiOperation({ summary: 'Create a warehouse' })
-  create() {
-    return notImplemented('Inventory · Warehouses: Create a warehouse');
+  @ApiOperation({ summary: 'Create a warehouse (the first one becomes the default)' })
+  create(@Body() dto: CreateWarehouseDto, @CurrentUser() user: RequestUser) {
+    return this.warehouses.create(dto, user);
   }
 
   @Patch(':id')
   @RequirePermissions('inventory.warehouse.manage')
-  @ApiOperation({ summary: 'Update a warehouse' })
-  update(@Param('id', ParseUUIDPipe) id: string) {
-    return notImplemented('Inventory · Warehouses: Update a warehouse');
+  @ApiOperation({ summary: 'Edit code, name, address or (de)activate a warehouse' })
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateWarehouseDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.warehouses.update(id, dto, user);
+  }
+
+  @Post(':id/set-default')
+  @HttpCode(200)
+  @RequirePermissions('inventory.warehouse.manage')
+  @ApiOperation({ summary: 'Make this warehouse the only default one' })
+  setDefault(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
+    return this.warehouses.setDefault(id, user);
   }
 }
