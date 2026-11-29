@@ -3,15 +3,18 @@ import { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import {
   ADMIN_ROLE_NAME,
+  type AdminCreateUserResponse,
   type AdminRoleOption,
   type AdminUserDetail,
   type AdminUserListItem,
   type Paginated,
+  type WelcomeEmailStatus,
 } from '@erp/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RequestUser } from '../../common/types/request-user';
 import { audit } from '../../common/audit';
 import { adminError, isFullAccessRole } from '../roles/admin-errors';
+import { MailService } from '../mail/mail.service';
 import { CreateUserDto, ListUsersQueryDto, ResetPasswordDto, UpdateUserDto } from './dto/user.dto';
 
 /** Never select passwordHash: it must not reach a response or the audit log. */
@@ -39,7 +42,10 @@ type UserRecord = Prisma.UserGetPayload<{ select: typeof userSelect }>;
  */
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
 
   async list(query: ListUsersQueryDto): Promise<Paginated<AdminUserListItem>> {
     const where: Prisma.UserWhereInput = {
@@ -78,7 +84,7 @@ export class UsersService {
     return toDetail(await this.find(id));
   }
 
-  async create(dto: CreateUserDto, actor: RequestUser): Promise<AdminUserDetail> {
+  async create(dto: CreateUserDto, actor: RequestUser): Promise<AdminCreateUserResponse> {
     await this.assertEmailFree(dto.email);
     await this.loadRoles(dto.roleIds);
     const passwordHash = await argon2.hash(dto.password);
@@ -95,7 +101,38 @@ export class UsersService {
       await audit(tx, actor, 'create', 'User', u.id, null, snapshot(u));
       return u;
     });
-    return toDetail(created);
+    // After the commit: a failed e-mail must not undo the creation.
+    const welcomeEmail =
+      dto.sendWelcomeEmail === false
+        ? 'skipped'
+        : await this.sendWelcomeEmail(created, dto.password, actor);
+    return { ...toDetail(created), welcomeEmail };
+  }
+
+  /** E-mails the login and password to a new user, and audits it (never the password). */
+  private async sendWelcomeEmail(
+    user: UserRecord,
+    password: string,
+    actor: RequestUser,
+  ): Promise<WelcomeEmailStatus> {
+    if (!this.mail.enabled) return 'not_configured';
+    const company = await this.prisma.companySettings.findUnique({
+      where: { id: 1 },
+      select: { name: true },
+    });
+    const result = await this.mail.sendWelcome({
+      fullName: user.fullName,
+      email: user.email,
+      password,
+      companyName: company?.name ?? '',
+      loginUrl: `${this.mail.appUrl}/login`,
+    });
+    await audit(this.prisma, actor, 'welcome_email', 'User', user.id, null, {
+      to: user.email,
+      sent: result.ok,
+      ...(result.ok ? {} : { error: result.error.slice(0, 300) }),
+    }).catch(() => undefined);
+    return result.ok ? 'sent' : 'failed';
   }
 
   async update(id: string, dto: UpdateUserDto, actor: RequestUser): Promise<AdminUserDetail> {

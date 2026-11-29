@@ -353,9 +353,26 @@ export default function AdminUsersPage() {
         user={editing}
         roles={roles}
         onClose={() => setFormOpen(false)}
-        onSaved={(_saved, created) => {
+        onSaved={(saved, created, welcomeEmail) => {
           setFormOpen(false);
-          toast.success(created ? t('users.toasts.created') : t('users.toasts.updated'));
+          if (!created) toast.success(t('users.toasts.updated'));
+          else if (welcomeEmail === 'sent')
+            toast.success(t('users.toasts.created'), t('users.toasts.emailSent', { email: saved.email }));
+          else if (welcomeEmail === 'failed')
+            toast.show({
+              tone: 'warning',
+              title: t('users.toasts.emailFailed'),
+              description: t('users.toasts.emailFailedDesc'),
+              duration: 0,
+            });
+          else if (welcomeEmail === 'not_configured')
+            toast.show({
+              tone: 'warning',
+              title: t('users.toasts.emailOff'),
+              description: t('users.toasts.emailOffDesc'),
+              duration: 8000,
+            });
+          else toast.success(t('users.toasts.created'));
           reload();
         }}
       />

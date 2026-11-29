@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
@@ -90,6 +91,11 @@ export class CreateUserDto implements AdminCreateUserRequest {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   roleIds: string[];
+
+  @ApiPropertyOptional({ default: true, description: 'E-mail the login and password to the user' })
+  @IsOptional()
+  @IsBoolean()
+  sendWelcomeEmail?: boolean;
 }
 
 export class UpdateUserDto implements AdminUpdateUserRequest {

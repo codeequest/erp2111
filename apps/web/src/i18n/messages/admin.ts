@@ -47,6 +47,8 @@ export default defineMessages({
         roles: 'Roles',
         rolesHint: 'The user gets the permissions of every selected role.',
         systemRole: 'system',
+        sendWelcome: 'Send the login details by email',
+        sendWelcomeHint: 'The user receives their login, this password and the sign-in link.',
         create: 'Create user',
       },
       deactivate: {
@@ -73,6 +75,11 @@ export default defineMessages({
         activated: 'User reactivated',
         passwordReset: 'Password changed',
         passwordResetDesc: 'The user was signed out of every device.',
+        emailSent: 'Login details emailed to {email}.',
+        emailFailed: 'User created, but the email could not be sent',
+        emailFailedDesc: 'Check the SMTP settings (API log), then give the password to the user privately.',
+        emailOff: 'User created — no email sent (SMTP is not configured)',
+        emailOffDesc: 'Give the password to the user privately.',
       },
     },
     roles: {
@@ -229,6 +236,8 @@ export default defineMessages({
         roles: 'Rôles',
         rolesHint: 'L’utilisateur reçoit les permissions de chaque rôle coché.',
         systemRole: 'système',
+        sendWelcome: 'Envoyer les identifiants par e-mail',
+        sendWelcomeHint: 'L’utilisateur reçoit son identifiant, ce mot de passe et le lien de connexion.',
         create: 'Créer l’utilisateur',
       },
       deactivate: {
@@ -256,6 +265,11 @@ export default defineMessages({
         activated: 'Utilisateur réactivé',
         passwordReset: 'Mot de passe modifié',
         passwordResetDesc: 'L’utilisateur a été déconnecté de tous ses appareils.',
+        emailSent: 'Identifiants envoyés par e-mail à {email}.',
+        emailFailed: 'Utilisateur créé, mais l’e-mail n’a pas pu être envoyé',
+        emailFailedDesc: 'Vérifiez la configuration SMTP (journal de l’API), puis communiquez le mot de passe en privé.',
+        emailOff: 'Utilisateur créé — aucun e-mail envoyé (SMTP non configuré)',
+        emailOffDesc: 'Communiquez le mot de passe à l’utilisateur en privé.',
       },
     },
     roles: {
@@ -419,6 +433,8 @@ export default defineMessages({
         roles: 'الأدوار',
         rolesHint: 'يحصل المستخدم على صلاحيات كل دور محدد.',
         systemRole: 'نظام',
+        sendWelcome: 'إرسال بيانات الدخول عبر البريد الإلكتروني',
+        sendWelcomeHint: 'يتلقى المستخدم اسم الدخول وكلمة المرور هذه ورابط تسجيل الدخول.',
         create: 'إنشاء المستخدم',
       },
       deactivate: {
@@ -445,6 +461,11 @@ export default defineMessages({
         activated: 'تمت إعادة تفعيل المستخدم',
         passwordReset: 'تم تغيير كلمة المرور',
         passwordResetDesc: 'تم تسجيل خروج المستخدم من كل الأجهزة.',
+        emailSent: 'تم إرسال بيانات الدخول إلى {email}.',
+        emailFailed: 'تم إنشاء المستخدم، لكن تعذّر إرسال البريد الإلكتروني',
+        emailFailedDesc: 'تحقق من إعدادات SMTP (سجل الواجهة البرمجية)، ثم أبلغ المستخدم بكلمة المرور بشكل خاص.',
+        emailOff: 'تم إنشاء المستخدم — لم يُرسل أي بريد (SMTP غير مُعدّ)',
+        emailOffDesc: 'أبلغ المستخدم بكلمة المرور بشكل خاص.',
       },
     },
     roles: {

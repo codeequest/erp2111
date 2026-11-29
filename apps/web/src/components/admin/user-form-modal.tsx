@@ -2,12 +2,15 @@
 
 import { useEffect, useId, useState } from 'react';
 import clsx from 'clsx';
+import { Mail } from 'lucide-react';
 import {
   ADMIN_PASSWORD_MIN_LENGTH,
   type AdminCreateUserRequest,
+  type AdminCreateUserResponse,
   type AdminRoleOption,
   type AdminUpdateUserRequest,
   type AdminUserDetail,
+  type WelcomeEmailStatus,
 } from '@erp/shared';
 import { api } from '@/lib/api';
 import { useT } from '@/i18n/provider';
@@ -33,7 +36,8 @@ export function UserFormModal({
   user: AdminUserDetail | null;
   roles: AdminRoleOption[];
   onClose: () => void;
-  onSaved: (user: AdminUserDetail, created: boolean) => void;
+  /** welcomeEmail is set when a user was created */
+  onSaved: (user: AdminUserDetail, created: boolean, welcomeEmail?: WelcomeEmailStatus) => void;
 }) {
   const t = useT('admin');
   const tc = useT('common');
@@ -45,6 +49,7 @@ export function UserFormModal({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [roleIds, setRoleIds] = useState<Set<string>>(new Set());
+  const [sendWelcome, setSendWelcome] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,6 +60,7 @@ export function UserFormModal({
     setEmail(user?.email ?? '');
     setPassword('');
     setRoleIds(new Set(user?.roles.map((r) => r.id) ?? []));
+    setSendWelcome(true);
     setErrors({});
     setApiError(null);
   }, [open, user]);
@@ -81,6 +87,7 @@ export function UserFormModal({
     setApiError(null);
     try {
       let saved: AdminUserDetail;
+      let welcomeEmail: WelcomeEmailStatus | undefined;
       if (user) {
         const body: AdminUpdateUserRequest = {
           fullName: fullName.trim(),
@@ -97,13 +104,16 @@ export function UserFormModal({
           email: email.trim(),
           password,
           roleIds: [...roleIds],
+          sendWelcomeEmail: sendWelcome,
         };
-        saved = await api<AdminUserDetail>('/users', {
+        const res = await api<AdminCreateUserResponse>('/users', {
           method: 'POST',
           body: JSON.stringify(body),
         });
+        saved = res;
+        welcomeEmail = res.welcomeEmail;
       }
-      onSaved(saved, !user);
+      onSaved(saved, !user, welcomeEmail);
     } catch (err) {
       setApiError(errorMessage(err));
     } finally {
@@ -180,6 +190,28 @@ export function UserFormModal({
               maxLength={128}
             />
           </Field>
+        )}
+        {!user && (
+          <label
+            className={clsx(
+              'flex cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2.5 text-sm ring-1 transition sm:col-span-2',
+              sendWelcome ? 'bg-primary/5 ring-primary/30' : 'ring-slate-200 hover:bg-slate-50',
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={sendWelcome}
+              onChange={(e) => setSendWelcome(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 rounded border-slate-300 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 font-medium text-slate-900">
+                <Mail aria-hidden className="size-4 text-primary" />
+                {t('users.form.sendWelcome')}
+              </span>
+              <span className="block text-xs text-slate-500">{t('users.form.sendWelcomeHint')}</span>
+            </span>
+          </label>
         )}
 
         <fieldset

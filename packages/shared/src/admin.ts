@@ -5,7 +5,7 @@
  *   GET    /users?search=&status=active|inactive|all&page=&pageSize=  → Paginated<AdminUserListItem>   admin.users.manage
  *   GET    /users/role-options                                       → AdminRoleOption[] (roles to assign)
  *   GET    /users/:id                                                → AdminUserDetail
- *   POST   /users                    AdminCreateUserRequest          → AdminUserDetail (201)
+ *   POST   /users                    AdminCreateUserRequest          → AdminCreateUserResponse (201, e-mails the login)
  *   PATCH  /users/:id                AdminUpdateUserRequest          → AdminUserDetail
  *   POST   /users/:id/deactivate                                     → AdminUserDetail (revokes refresh tokens)
  *   POST   /users/:id/activate                                       → AdminUserDetail
@@ -73,6 +73,21 @@ export interface AdminCreateUserRequest {
   password: string;
   /** At least one role */
   roleIds: string[];
+  /** E-mail the login and password to the new user. Default true. */
+  sendWelcomeEmail?: boolean;
+}
+
+/**
+ * What happened to the welcome e-mail of a new user:
+ *  - sent: the SMTP server accepted it
+ *  - failed: SMTP is configured but sending failed (the user is still created)
+ *  - not_configured: SMTP_HOST is not set on the API
+ *  - skipped: the admin unticked "send login details by e-mail"
+ */
+export type WelcomeEmailStatus = 'sent' | 'failed' | 'not_configured' | 'skipped';
+
+export interface AdminCreateUserResponse extends AdminUserDetail {
+  welcomeEmail: WelcomeEmailStatus;
 }
 
 export interface AdminUpdateUserRequest {
