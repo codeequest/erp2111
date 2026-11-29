@@ -34,6 +34,7 @@
     "class-validator": "^0.14.2",
     "cookie-parser": "^1.4.7",
     "exceljs": "4.4.0",
+    "pdfkit": "0.17.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -46,6 +47,7 @@
     "@types/jest": "^30.0.0",
     "@types/multer": "^2.3.0",
     "@types/node": "22.20.5",
+    "@types/pdfkit": "0.17.3",
     "jest": "^30.0.0",
     "prisma": "6.19.3",
     "ts-jest": "^29.4.0",
@@ -53,7 +55,11 @@
     "typescript": "5.9.3"
   },
   "jest": {
-    "moduleFileExtensions": ["js", "json", "ts"],
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
     "rootDir": ".",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
