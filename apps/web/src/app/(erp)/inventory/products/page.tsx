@@ -74,6 +74,8 @@ export default function ProductsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [lowStock, setLowStock] = useState(false);
+  const [barcode, setBarcode] = useState<'' | 'with' | 'without'>('');
+  const [barcodes, setBarcodes] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [reloadKey, setReloadKey] = useState(0);
@@ -112,8 +114,10 @@ export default function ProductsPage() {
     if (search) params.set('search', search);
     if (categoryId) params.set('categoryId', categoryId);
     if (lowStock) params.set('lowStock', 'true');
+    if (barcode) params.set('barcode', barcode);
+    if (barcodes.trim()) params.set('barcodes', barcodes.trim());
     return params;
-  }, [status, sort, order, search, categoryId, lowStock]);
+  }, [status, sort, order, search, categoryId, lowStock, barcode, barcodes]);
 
   useEffect(() => {
     let cancelled = false;
@@ -181,6 +185,8 @@ export default function ProductsPage() {
     setCategoryId('');
     setStatus('active');
     setLowStock(false);
+    setBarcode('');
+    setBarcodes('');
     setPage(1);
   }
 
@@ -189,7 +195,9 @@ export default function ProductsPage() {
     setBulkPriceOpen(true);
   }
 
-  const filtered = Boolean(search || categoryId || status !== 'active' || lowStock);
+  const filtered = Boolean(
+    search || categoryId || status !== 'active' || lowStock || barcode || barcodes,
+  );
   const rows = data?.items ?? [];
   const allChecked = rows.length > 0 && rows.every((i) => selected.has(i.id));
 
@@ -463,6 +471,29 @@ export default function ProductsPage() {
               <option value="inactive">{tc('status.inactive')}</option>
               <option value="all">{tc('labels.all')}</option>
             </Select>
+          </Field>
+          <Field label={t('list.barcodeFilter')} className="w-full md:w-44">
+            <Select
+              value={barcode}
+              onChange={(e) => {
+                setBarcode(e.target.value as '' | 'with' | 'without');
+                setPage(1);
+              }}
+            >
+              <option value="">{tc('labels.all')}</option>
+              <option value="with">{t('list.withBarcode')}</option>
+              <option value="without">{t('list.withoutBarcode')}</option>
+            </Select>
+          </Field>
+          <Field label={t('list.barcodeList')} className="w-full md:w-56">
+            <Input
+              value={barcodes}
+              onChange={(e) => {
+                setBarcodes(e.target.value);
+                setPage(1);
+              }}
+              placeholder={t('list.barcodeListPlaceholder')}
+            />
           </Field>
           <button
             type="button"
