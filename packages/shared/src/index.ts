@@ -5,3 +5,4 @@ export * from './auth';
 export * from './products';
 export * from './inventory';
 export * from './admin';
+export * from './sales';

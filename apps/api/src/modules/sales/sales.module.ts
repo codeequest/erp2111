@@ -4,6 +4,8 @@ import { SalesOrdersController } from './sales-orders.controller';
 import { DeliveriesController } from './deliveries.controller';
 import { ReturnsController } from './returns.controller';
 import { SalesService } from './sales.service';
+import { CustomersService } from './customers.service';
+import { SalesOrdersService } from './sales-orders.service';
 
 @Module({
   controllers: [
@@ -12,7 +14,7 @@ import { SalesService } from './sales.service';
     DeliveriesController,
     ReturnsController,
   ],
-  providers: [SalesService],
-  exports: [SalesService],
+  providers: [SalesService, CustomersService, SalesOrdersService],
+  exports: [SalesService, CustomersService, SalesOrdersService],
 })
 export class SalesModule {}

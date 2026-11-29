@@ -103,6 +103,7 @@ export function SaveButton({
   children = 'Save changes',
   type = 'submit',
   onClick,
+  className = adminBtnPrimary,
 }: {
   busy: boolean;
   /** Set to Date.now() after a successful save */
@@ -111,6 +112,8 @@ export function SaveButton({
   children?: React.ReactNode;
   type?: 'submit' | 'button';
   onClick?: () => void;
+  /** Button style; the admin style by default */
+  className?: string;
 }) {
   const [showSaved, setShowSaved] = useState(false);
   useEffect(() => {
@@ -133,7 +136,7 @@ export function SaveButton({
           Saved
         </span>
       )}
-      <button type={type} onClick={onClick} disabled={busy || disabled} className={adminBtnPrimary}>
+      <button type={type} onClick={onClick} disabled={busy || disabled} className={className}>
         {busy && <Loader2 className="size-4 animate-spin" />}
         {children}
       </button>
